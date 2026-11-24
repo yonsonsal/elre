@@ -56,6 +56,22 @@ $serverApp = Add-AdfsServerApplication `
 
 $ClientSecret = $serverApp.ClientSecret
 
+# IMPORTANTE - no es un detalle de este laboratorio, pasa igual contra CUALQUIER AD FS:
+# un cliente OIDC generico (como el plugin sec-oidc de GeoServer) que solo pide scope=openid,
+# sin mandar el parametro 'resource' propio de AD FS (herencia de su arquitectura WS-Federation/
+# WS-Trust, no es parte del estandar OIDC), cae por defecto en el recurso interno
+# 'identityserver/selfscope' de AD FS - y un Server Application nuevo no tiene permiso sobre ese
+# recurso por defecto. Sin este paso, el login falla con MSIS9321/MSIS9368 "forbidden to access
+# the resource ... selfscope" (primero por el scope 'openid', despues por cada scope adicional
+# que AD FS exige para ese recurso - no vienen documentados, se fueron descubriendo probando: son
+# scopes propios de AD FS para flujos nativos de Windows (Hello for Business, certificados de
+# dispositivo), irrelevantes para un login web como el nuestro, pero igual hay que otorgarlos.
+Write-Host "Otorgando permiso sobre el recurso interno 'selfscope' de AD FS (requerido para cualquier login OIDC generico, no especifico de este laboratorio)..." -ForegroundColor Cyan
+Grant-AdfsApplicationPermission `
+    -ClientRoleIdentifier $ClientId `
+    -ServerRoleIdentifier "http://schemas.microsoft.com/ws/2009/12/identityserver/selfscope" `
+    -ScopeNames @("openid", "aza", "profile", "winhello_cert", "logon_cert", "user_impersonation", "email", "allatclaims", "vpn_cert")
+
 Write-Host "`n=== Datos para configurar el modulo OIDC en GeoServer ===" -ForegroundColor Green
 Write-Host "Discovery URL : https://$env:COMPUTERNAME.saltogrande-lab.local/adfs/.well-known/openid-configuration"
 Write-Host "Client ID     : $ClientId"

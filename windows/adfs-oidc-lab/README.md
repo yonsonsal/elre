@@ -68,11 +68,22 @@ habitual de la VM no alcanza, ver troubleshooting abajo.
 - ✅ **Fase A completa al 100%**, incluyendo login interactivo real: los 3 usuarios de prueba
   loguean correctamente en `https://PLUGINETA-WINDO.saltogrande-lab.local/adfs/ls/idpinitiatedsignon.htm`
   (requiere `Set-AdfsProperties -EnableIdpInitiatedSignonPage $true`, deshabilitado por defecto).
-- ⏳ Hito B en curso: plugin `sec-oidc` descargado e instalado en `WEB-INF/lib` (25 jars). Se
-  encontró y resolvió un conflicto de versión real con Jackson (core traía `2.19.0`,
-  el plugin trae `2.21.0` — se mantuvo la más nueva). Ver `05-Install-GeoServer-OIDC-Plugin.ps1`,
-  que automatiza esta misma resolución de conflictos. Falta: importar el certificado al truststore
-  de Java, levantar Tomcat, y configurar el filtro OIDC en GeoServer.
+- ✅✅✅ **Hito B completo y validado de punta a punta** — el objetivo central del prototipo. Plugin
+  `sec-oidc` instalado (conflicto de versión de Jackson resuelto, core `2.19.0` vs plugin `2.21.0`,
+  automatizado en `05-Install-GeoServer-OIDC-Plugin.ps1`), certificado de AD FS importado al
+  truststore de Java (`06-Import-IdP-Certificate.ps1`), filtro `adfs-oidc` configurado en
+  GeoServer (Security → Authentication, Role source = Role service `default` como placeholder) y
+  agregado a la Filter Chain `web`. **Login real confirmado**: `usuario1@saltogrande-lab.local` se
+  autentica contra AD FS y GeoServer lo reconoce como `"Logged in as usuario1@saltogrande-lab.local"`
+  — el claim `upn` se mapea correctamente al username. Logout federado también confirmado
+  funcionando sin configuración extra.
+- Se encontró y resolvió un bug real de AD FS (no del laboratorio — aplica a cualquier AD FS): un
+  cliente OIDC genérico sin el parámetro `resource` propio de AD FS cae al recurso interno
+  `selfscope` y necesita permisos explícitos (`Grant-AdfsApplicationPermission`) sobre una lista de
+  scopes no documentada. **Ya formalizado en `03-Register-OIDC-Client.ps1`**, no hace falta
+  repetirlo a mano.
+- ⏳ Pendiente: Fase C (Role Service JDBC + permisos reales — hoy el Role source apunta al servicio
+  `default` de GeoServer, sin roles específicos de los usuarios de prueba).
 
 ## Troubleshooting
 
@@ -85,6 +96,9 @@ habitual de la VM no alcanza, ver troubleshooting abajo.
 | `New-ADUser` falla por complejidad de password y deja un usuario "fantasma" | Password no cumplía la política de dominio. Borrar el usuario a medio crear (`Remove-ADUser -Identity "<nombre>" -Confirm:$false`) y re-correr el script con una password válida. |
 | Después de instalar un plugin community, Tomcat no arranca o GeoServer tira errores raros de classpath (`NoSuchMethodError`, etc.) | El plugin trae su propia copia de dependencias compartidas con el core (Jackson, Spring, etc.) en una versión distinta — dos jars del mismo nombre-base conviven en `WEB-INF/lib` sin orden de carga garantizado. Usar `05-Install-GeoServer-OIDC-Plugin.ps1`, que detecta esto automáticamente y se queda con la versión más nueva. |
 | GeoServer no puede validar el certificado del IdP al llamar su discovery endpoint (`PKIX path building failed` o similar) | El truststore de Java (`cacerts`) es propio y separado del de Windows — un certificado ya confiado por Windows no necesariamente lo está para la JVM. Usar `06-Import-IdP-Certificate.ps1`. |
+| Al intentar loguear vía OIDC, AD FS tira `MSIS9321`/`MSIS9368`: "Received invalid OAuth request. The client '...' is forbidden to access the resource '...selfscope'" (con distintos scopes: `aza`, `profile`, `winhello_cert`, etc.) | **No es un bug de este laboratorio — pasa con cualquier AD FS.** Un cliente OIDC genérico que no manda el parámetro `resource` (propio de AD FS, no estándar OIDC) cae al recurso interno `identityserver/selfscope`, y el Server Application no tiene permiso ahí por defecto. Ya resuelto de raíz en `03-Register-OIDC-Client.ps1` (agrega automáticamente `Grant-AdfsApplicationPermission` con la lista completa de scopes necesaria tras crear el Server Application). Si aparece igual (ej. porque el client se registró sin este script), copiar la URL completa del browser en el momento del error — ahí se ve el `scope=...` real pedido — y otorgar los que falten con `Set-AdfsApplicationPermission -TargetIdentifier <ObjectIdentifier> -AddScope @(...)`. |
+| El filtro OIDC está creado y configurado pero el login no cambia nada / sigue pidiendo usuario y contraseña de GeoServer | Crear el filtro en Security → Authentication **no alcanza** — hay que agregarlo a una Filter Chain (ej. `web`) para que se aplique. Orden recomendado: `rememberme → <filtro-oidc> → form → anonymous` (`anonymous` siempre último, es el fallback). |
+| El login de GeoServer (`http://localhost:8080/geoserver/web/`) falla con `admin`/`geoserver`, y en DevTools → Console aparece un error de CSP tipo `form-action 'self'` con el formulario apuntando a un dominio externo (ej. un túnel de Cloudflare viejo) | **No es un problema de credenciales ni de configuración real** — es una página **cacheada por el browser** de una sesión anterior contra una URL distinta (ej. cuando el despliegue nativo original se exponía vía `cloudflared`). Antes de tocar `PROXY_BASE_URL` o cualquier config de GeoServer, probar en una ventana nueva **InPrivate/Incógnito** (sin cache) — si ahí funciona, confirma que era solo cache, no infra. Reservar la revisión de `[Environment]::GetEnvironmentVariable('PROXY_BASE_URL', 'Machine')` para cuando el problema persista también en una ventana sin cache. |
 
 ## Pendiente / bugs menores conocidos (no urgentes)
 

@@ -26,7 +26,7 @@ $ErrorActionPreference = "Stop"
 
 if ($Local) {
     Write-Host "Modo -Local: exportando el certificado del AD FS de ESTA maquina (solo valido para el laboratorio, donde AD FS vive en la misma VM que GeoServer)..." -ForegroundColor Cyan
-    $cert = Get-AdfsCertificate -CertificateType Service-Communication
+    $cert = Get-AdfsCertificate -CertificateType Service-Communications
     $CertPath = "C:\deploy\idp-cert.cer"
     Export-Certificate -Cert (Get-Item "Cert:\LocalMachine\My\$($cert.Thumbprint)") -FilePath $CertPath | Out-Null
     Write-Host "Certificado exportado a $CertPath" -ForegroundColor Cyan
