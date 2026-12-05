@@ -1,0 +1,44 @@
+<oauth2LoginAuthentication>
+  <id>-6c65c687:1a20d374b63:-8000</id>
+  <name>adfs-oidc</name>
+  <className>org.geoserver.security.oauth2.login.GeoServerOAuth2LoginAuthenticationFilter</className>
+  <roleSource class="org.geoserver.security.config.PreAuthenticatedUserNameFilterConfig$PreAuthenticatedUserNameRoleSource">RoleService</roleSource>
+  <roleServiceName>default</roleServiceName>
+  <baseRedirectUri>http://localhost:8080/geoserver/</baseRedirectUri>
+  <googleEnabled>false</googleEnabled>
+  <googleUserNameAttribute>email</googleUserNameAttribute>
+  <googleRedirectUri>http://localhost:8080/geoserver/web/login/oauth2/code/google</googleRedirectUri>
+  <gitHubEnabled>false</gitHubEnabled>
+  <gitHubUserNameAttribute>id</gitHubUserNameAttribute>
+  <gitHubRedirectUri>http://localhost:8080/geoserver/web/login/oauth2/code/gitHub</gitHubRedirectUri>
+  <msEnabled>false</msEnabled>
+  <msUserNameAttribute>sub</msUserNameAttribute>
+  <msRedirectUri>http://localhost:8080/geoserver/web/login/oauth2/code/microsoft</msRedirectUri>
+  <msScopes>openid profile email</msScopes>
+  <oidcEnabled>true</oidcEnabled>
+  <oidcClientId>${OIDC_CLIENT_ID}</oidcClientId>
+  <oidcClientSecret>${OIDC_CLIENT_SECRET}</oidcClientSecret>
+  <oidcUserNameAttribute>upn</oidcUserNameAttribute>
+  <oidcRedirectUri>http://localhost:8080/geoserver/web/login/oauth2/code/oidc</oidcRedirectUri>
+  <oidcScopes>aza profile winhello_cert logon_cert user_impersonation email allatclaims vpn_cert openid</oidcScopes>
+  <oidcDiscoveryUri>https://${OIDC_IDP_HOST}/adfs/.well-known/openid-configuration</oidcDiscoveryUri>
+  <oidcTokenUri>https://${OIDC_IDP_HOST}/adfs/oauth2/token/</oidcTokenUri>
+  <oidcAuthorizationUri>https://${OIDC_IDP_HOST}/adfs/oauth2/authorize/</oidcAuthorizationUri>
+  <oidcUserInfoUri>https://${OIDC_IDP_HOST}/adfs/userinfo</oidcUserInfoUri>
+  <oidcJwkSetUri>https://${OIDC_IDP_HOST}/adfs/discovery/keys</oidcJwkSetUri>
+  <oidcLogoutUri>https://${OIDC_IDP_HOST}/adfs/oauth2/logout</oidcLogoutUri>
+  <oidcForceAuthorizationUriHttps>true</oidcForceAuthorizationUriHttps>
+  <oidcForceTokenUriHttps>true</oidcForceTokenUriHttps>
+  <oidcEnforceTokenValidation>true</oidcEnforceTokenValidation>
+  <oidcUsePKCE>false</oidcUsePKCE>
+  <oidcAuthenticationMethodPostSecret>false</oidcAuthenticationMethodPostSecret>
+  <oidcAllowUnSecureLogging>false</oidcAllowUnSecureLogging>
+  <postLogoutRedirectUri>http://localhost:8080/geoserver/web/</postLogoutRedirectUri>
+  <enableRedirectAuthenticationEntryPoint>false</enableRedirectAuthenticationEntryPoint>
+  <enableResourceServerMode>false</enableResourceServerMode>
+  <validateTokenAudience>false</validateTokenAudience>
+  <validateTokenAudienceClaimName>aud</validateTokenAudienceClaimName>
+  <msGraphMemberOf>false</msGraphMemberOf>
+  <msGraphAppRoleAssignments>false</msGraphAppRoleAssignments>
+  <onlyExternalListedRoles>false</onlyExternalListedRoles>
+</oauth2LoginAuthentication>

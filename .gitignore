@@ -41,6 +41,12 @@ target/
 
 # Archivos ZIP (grandes archivos binarios - plugins y distribuciones)
 server/*.zip
+server/geoserver/community-plugins-cache/*.zip
+# Certificado del IdP y truststore generado - especificos de cada ambiente/cliente, no se
+# versionan (ver docker/build-idp-truststore.sh)
+server/geoserver/certs/*.cer
+server/geoserver/certs/*.crt
+server/geoserver/certs/*.jks
 code/backend/GeoMvd-DFR/WebContent/plugins/**/*.zip
 code/frontend/*.zip
 

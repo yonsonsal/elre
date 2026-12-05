@@ -87,12 +87,29 @@ services:
         - ./server/geoserver/data_dir:/opt/geoserver_data
         - ./server/geoserver/gwc:/opt/geoserver/gwc
         - ./server/geoserver/settings:/settings
+        # Cache de zips de modulos COMMUNITY_EXTENSIONS, pre-descargados con
+        # docker/fetch-community-extensions.sh (necesario porque install-extensions.sh de esta
+        # imagen no sabe resolver el nombre de archivo real de los builds nightly community -
+        # ver comentario en ese script).
+        - ./server/geoserver/community-plugins-cache:/opt/additional_libs
+        # Certificado del IdP (AD FS u otro) + truststore propio generado con
+        # docker/build-idp-truststore.sh - no se toca el cacerts de la imagen (ver ese script
+        # para el por que). Vacio/sin usar si no hay login OIDC configurado.
+        - ./server/geoserver/certs:/opt/idp-certs:ro
         # PluginetaGeoserverExt: extensión nativa de GeoServer (plan de migración de plataforma, Fase 1)
         - ./geomvd/PluginetaGeoserverExt/target/PluginetaGeoserverExt-1.0.0-SNAPSHOT.jar:/usr/local/tomcat/webapps/geoserver/WEB-INF/lib/PluginetaGeoserverExt.jar
         # GeoMvdCoreAPI: dependencia compile de la extensión, no se empaqueta dentro de su jar (hay que desplegarla aparte)
         - ./geomvd/GeoMvdCoreAPI/target/GeoMvdCoreAPI-1.1.0-SNAPSHOT.jar:/usr/local/tomcat/webapps/geoserver/WEB-INF/lib/GeoMvdCoreAPI.jar
         # gson: dependencia de GeoMvdCoreAPI que GeoServer no trae bundleada (ver Fase 0 del plan: log4j y org.json sí vienen ya, gson no)
         - ./geomvd/PluginetaGeoserverExt/target/webapp-lib/gson-2.8.5.jar:/usr/local/tomcat/webapps/geoserver/WEB-INF/lib/gson-2.8.5.jar
+        # sec-oidc (login OIDC/AD FS): PAUSADO - ver server/geoserver/vendor/sec-oidc/README.md.
+        # Los 2 jars vendorizados ahi no alcanzan solos (falta al menos una dependencia de Spring
+        # Security OAuth2/JOSE que no viene en esta imagen - error real:
+        # NoClassDefFoundError: org/springframework/security/oauth2/jwt/JwtDecoderFactory).
+        # Se retoma copiando el WEB-INF/lib COMPLETO de la instalacion nativa ya validada en la VM,
+        # no adivinando jar por jar. Montar de nuevo cuando eso este listo:
+        # - ./server/geoserver/vendor/sec-oidc/gs-sec-oidc-core-2.28-SNAPSHOT.jar:/usr/local/tomcat/webapps/geoserver/WEB-INF/lib/gs-sec-oidc-core-2.28-SNAPSHOT.jar
+        # - ./server/geoserver/vendor/sec-oidc/gs-sec-oidc-web-2.28-SNAPSHOT.jar:/usr/local/tomcat/webapps/geoserver/WEB-INF/lib/gs-sec-oidc-web-2.28-SNAPSHOT.jar
       ports:
         - "${GEOSERVER_PORT:-8080}:8080"
       restart: on-failure
@@ -102,10 +119,25 @@ services:
         - GEOWEBCACHE_CACHE_DIR=${GEOWEBCACHE_CACHE_DIR:-/opt/geoserver/gwc}
         - GEOSERVER_ADMIN_PASSWORD=${GEOSERVER_ADMIN_PASSWORD:-geoserver}
         - GEOSERVER_ADMIN_USER=${GEOSERVER_ADMIN_USER:-admin}
-        - INITIAL_MEMORY=${INITIAL_MEMORY:-2G}
-        - MAXIMUM_MEMORY=${MAXIMUM_MEMORY:-4G}
+        # NOTA: INITIAL_MEMORY/MAXIMUM_MEMORY NO existen en esta imagen (son de la imagen de
+        # Kartoza, quedaron de un setup anterior) - confirmado corriendo la imagen y revisando sus
+        # scripts, no las usa en ningun lado. El heap real se controla con EXTRA_JAVA_OPTS abajo.
+        # Tambien es donde se agrega el truststore propio del IdP cuando se usa OIDC (ver
+        # docker/build-idp-truststore.sh) - no se puede separar en una variable aparte porque la
+        # imagen solo lee EXTRA_JAVA_OPTS, asi que hay que concatenar todo en un solo valor.
+        - EXTRA_JAVA_OPTS=${EXTRA_JAVA_OPTS:--Xms${INITIAL_MEMORY:-2G} -Xmx${MAXIMUM_MEMORY:-4G} -XX:SoftRefLRUPolicyMSPerMB=36000}
+        # Instalacion automatica de extensiones (stable/community) al arrancar el contenedor -
+        # sin esto, STABLE_EXTENSIONS/COMMUNITY_EXTENSIONS de abajo no hacen nada (la imagen
+        # oficial las ignora con INSTALL_EXTENSIONS=false, su default).
+        - INSTALL_EXTENSIONS=${INSTALL_EXTENSIONS:-true}
         - STABLE_EXTENSIONS=${STABLE_EXTENSIONS:-wps,csw,inspire,importer}
         - COMMUNITY_EXTENSIONS=${COMMUNITY_EXTENSIONS:-}
+        # Base para descargar extensiones community (sec-oidc, etc.) - la imagen oficial trae esta
+        # variable VACIA por defecto (solo trae poblada STABLE_PLUGIN_URL), asi que sin esto
+        # COMMUNITY_EXTENSIONS queda sin efecto aunque se liste un modulo. Apunta al build nightly
+        # que corresponde al mismo tren de version que el tag de imagen fijado arriba (2.28.0 ->
+        # 2.28.x). Si se sube de version de GeoServer, hay que actualizar este sufijo tambien.
+        - COMMUNITY_PLUGIN_URL=${COMMUNITY_PLUGIN_URL:-https://build.geoserver.org/geoserver/2.28.x/community-latest}
         - GEOSERVER_CONTEXT_ROOT=${GEOSERVER_CONTEXT_ROOT:-geoserver}
         - ROOT_WEBAPP_REDIRECT=true
         - CONSOLE_HANDLER_LEVEL=${CONSOLE_HANDLER_LEVEL:-WARNING}

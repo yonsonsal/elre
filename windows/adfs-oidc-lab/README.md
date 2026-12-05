@@ -15,9 +15,10 @@ autenticación fuera de alcance.
 
 1. **Fase A — AD FS de laboratorio** (✅ completa): instalar y configurar un AD FS real (no un
    simulador), registrar GeoServer como cliente OIDC confidencial, y crear usuarios de prueba.
-2. **Hito B — plugin OIDC/OAuth2 community de GeoServer** (en curso): integrar GeoServer con ese
-   AD FS vía el plugin `sec-oidc`. Es el punto más incierto de todo el prototipo.
-3. **Fase C** (pendiente): Role Service JDBC + permisos por jerarquía de roles.
+2. **Hito B — plugin OIDC/OAuth2 community de GeoServer** (✅ completa): integrar GeoServer con ese
+   AD FS vía el plugin `sec-oidc`. Era el punto más incierto de todo el prototipo.
+3. **Fase C — Role Service JDBC + permisos por jerarquía de roles** (✅ completa al 2026-12-05):
+   ver sección propia más abajo.
 4. **Fase D** (bonus, pendiente): logout federado end-to-end.
 
 ## Alcance: qué es solo de este laboratorio vs. qué hay que reproducir en el cliente real
@@ -57,6 +58,15 @@ delegado, o si es un pedido que le hacés al equipo de IT del cliente.
 | `05-Install-GeoServer-OIDC-Plugin.ps1` | Descarga el plugin `sec-oidc`, lo instala en `WEB-INF/lib`, y resuelve automáticamente conflictos de versión con jars que el core de GeoServer ya trae (ej. Jackson) — se queda siempre con la versión más nueva entre las dos, y avisa si detecta un caso raro donde la del plugin sería un downgrade. Idempotente. |
 | `06-Import-IdP-Certificate.ps1` | Importa el certificado del IdP al truststore de Java (`cacerts`) que usa Tomcat/GeoServer — necesario si el certificado no es de una CA pública ya confiada por Java (el truststore de Java es propio, separado del de Windows). Modo `-CertPath <archivo>` para el caso real (certificado entregado por el cliente); modo `-Local` solo válido en este laboratorio. |
 
+## Scripts (Fase C, 100% reproducibles — no dependen de nada específico de este laboratorio)
+
+| Script | Qué hace |
+|---|---|
+| `07-Create-AdminTestUsers.ps1` | Crea `usuario4`/`usuario5` en AD (los 2 roles de administración que `04-Create-TestUsers.ps1` no cubría). Idempotente — salta usuarios que ya existan. |
+| `08-Setup-RoleServiceJDBC.sql` | Schema del Role Service JDBC: tablas `roles`/`role_props`/`user_roles`, jerarquía `demo_r ← demo_w ← demo_a` + rol `ADMIN` suelto, asignación a los 5 usuarios de prueba, `GRANT` a `geoserver_user`. Correr como superusuario `postgres` (ver comentario en el propio script sobre por qué). |
+| `09-Configure-RoleService-DataSecurity.md` | Pasos manuales en el admin web de GeoServer (alta del Role Service JDBC, asociarlo al filtro `adfs-oidc`, reglas de Data Security) — no son scripteables, son clicks en una UI. Incluye tabla de resultado esperado por usuario y los gotchas encontrados. |
+| `10-Test-RoleAccess.ps1` | Smoke-test re-ejecutable: intenta automatizar el login AD FS de los 5 usuarios y corre los chequeos de lectura/escritura/admin esperados, imprimiendo PASS/FAIL. El login automático es best-effort (parsea el HTML del formulario de AD FS); si falla, acepta `-SessionCookies` con cookies obtenidas a mano como fallback. |
+
 `conceptos-adfs-basico.md` traduce el universo Microsoft (AD DS, AD FS, "roles" de Windows Server)
 a términos OIDC/OAuth2 ya conocidos — útil para quien no tiene experiencia previa con AD/AD FS.
 
@@ -82,8 +92,28 @@ habitual de la VM no alcanza, ver troubleshooting abajo.
   `selfscope` y necesita permisos explícitos (`Grant-AdfsApplicationPermission`) sobre una lista de
   scopes no documentada. **Ya formalizado en `03-Register-OIDC-Client.ps1`**, no hace falta
   repetirlo a mano.
-- ⏳ Pendiente: Fase C (Role Service JDBC + permisos reales — hoy el Role source apunta al servicio
-  `default` de GeoServer, sin roles específicos de los usuarios de prueba).
+## Estado al 2026-12-05 — Fase C completa
+
+- ✅ **Fase C completa y validada de punta a punta**: Role Service JDBC (`jdbc_role_service`)
+  conectado a `gis_database` (Postgres nativo de la VM), con 4 roles (`demo_r ← demo_w ← demo_a`,
+  `ADMIN` suelto) y 5 usuarios de prueba cubriendo los 5 casos: solo lectura (`usuario1`),
+  lectura+escritura (`usuario2`), fail-safe sin rol (`usuario3`), admin solo del workspace de
+  prueba (`usuario4`), admin global de GeoServer (`usuario5`). Cambio de rol en caliente (sin
+  reiniciar GeoServer) confirmado funcionando.
+- Hallazgos no previstos en el plan original: `ROLE_ADMINISTRATOR` se mapea vía el campo
+  `adminRoleName` del propio Role Service (no es una fila literal en `roles`); el username real
+  que resuelve el claim `upn` es el UPN completo (`usuarioN@saltogrande-lab.local`), no el
+  `sAMAccountName` corto; Postgres 15+ revoca `CREATE` en `public` a roles no-owner por default.
+  Detalle completo en `09-Configure-RoleService-DataSecurity.md`.
+- ⚠️ **Gap de alcance detectado contra el pliego** (no bloquea este prototipo, pendiente antes de
+  presentación a cliente): la gestión de roles/usuarios de este prototipo es SQL directo — el
+  pliego exige que esto se resuelva desde una pantalla propia de la aplicación, sin acceso técnico
+  a la base y sin depender de grupos de AD. Ver nota en `plan-prototipo-validacion-oidc.md`.
+- Aclaración de alcance: esto es un **"sabor" alternativo** de autenticación para Open Plugineta
+  (AD FS/OIDC + JDBC), no reemplaza el LDAP existente — un cliente usa uno u otro según tenga AD FS
+  o no.
+- ⏳ Pendiente (no es parte de Fase C): checkpoint de auditoría (`Remote user` en Monitoring
+  extension bajo este filtro OIDC — ver `auditoria-trazabilidad.md`), Fase D (logout federado).
 
 ## Troubleshooting
 

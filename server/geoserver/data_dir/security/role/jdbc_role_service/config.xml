@@ -1,0 +1,15 @@
+<jdbcroleservice>
+  <id>jdbc-role-service-docker-mirror</id>
+  <name>jdbc_role_service</name>
+  <className>org.geoserver.security.jdbc.JDBCRoleService</className>
+  <propertyFileNameDDL>rolesddl.xml</propertyFileNameDDL>
+  <propertyFileNameDML>rolesdml.xml</propertyFileNameDML>
+  <jndi>false</jndi>
+  <driverClassName>org.postgresql.Driver</driverClassName>
+  <connectURL>jdbc:postgresql://db:5432/gis_database</connectURL>
+  <userName>geoserver_user</userName>
+  <password>plain:geoserver_pass</password>
+  <creatingTables>false</creatingTables>
+  <adminRoleName>ADMIN</adminRoleName>
+  <groupAdminRoleName>ADMIN</groupAdminRoleName>
+</jdbcroleservice>
