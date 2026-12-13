@@ -1,0 +1,82 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN"
+  "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml"
+  xmlns:wicket="http://wicket.apache.org/">
+<wicket:head>
+</wicket:head>
+<body>
+<wicket:extend>
+  <form wicket:id="mainForm">
+
+    <fieldset>
+      <legend>Crear roles</legend>
+
+      <div class="py-1">
+        <label for="ws-name">Roles para un workspace nuevo</label>
+        <input type="text" wicket:id="wsName" id="ws-name" class="field text" placeholder="ej. w1"/>
+        <a href="#" wicket:id="createWsRolesLink" class="add-link">Crear &lt;workspace&gt;.r / .w / .a</a>
+      </div>
+
+      <div class="py-1">
+        <label for="new-role-name">Rol individual (ej. ADMIN)</label>
+        <input type="text" wicket:id="newRoleName" id="new-role-name" class="field text"/>
+        <a href="#" wicket:id="createSingleRoleLink" class="add-link">Crear rol</a>
+      </div>
+
+      <div wicket:id="rolesCatalogTable"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Buscar o dar de alta un usuario</legend>
+
+      <div wicket:id="searchBox">
+        <div class="py-1">
+          <label for="search-query">Username</label>
+          <input type="text" wicket:id="searchQuery" id="search-query" class="field text"
+                 placeholder="Buscá un existente o escribí uno nuevo"/>
+          <a href="#" wicket:id="searchLink">Buscar</a>
+        </div>
+
+        <ul>
+          <li wicket:id="searchResultsView">
+            <a href="#" wicket:id="pickUserLink"><span wicket:id="candidateName"></span></a>
+          </li>
+        </ul>
+
+        <div wicket:id="createNewContainer" class="py-1">
+          <a href="#" wicket:id="createNewLink" class="add-link">Crear usuario nuevo "<span wicket:id="newUsernamePreview"></span>"</a>
+        </div>
+      </div>
+
+      <div wicket:id="selectedContainer">
+        <div class="py-1">
+          <strong><span wicket:id="selectedUsernameLabel"></span></strong>
+          <span wicket:id="newBadge" style="color:#1e7a34;"></span>
+          <a href="#" wicket:id="clearSelectionLink">Cambiar usuario</a>
+        </div>
+
+        <div wicket:id="renameContainer" class="py-1">
+          <input type="text" wicket:id="renameValue" class="field text" placeholder="Renombrar a..."/>
+          <a href="#" wicket:id="renameLink">Renombrar</a>
+          <a href="#" wicket:id="removeUserLink" class="remove-link">Quitar usuario</a>
+        </div>
+
+        <div wicket:id="assignRolesPalette"></div>
+
+        <div class="button-group toolbar-sticky selfclear">
+          <a href="#" wicket:id="saveLink" class="form-button-save">Guardar cambios</a>
+          <span wicket:id="saveErrorLabel" style="color:#a33;"></span>
+          <span wicket:id="savedFlashLabel" style="color:#1e7a34;"></span>
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Usuarios con roles asignados</legend>
+      <div wicket:id="usersTable"></div>
+    </fieldset>
+
+  </form>
+</wicket:extend>
+</body>
+</html>

@@ -10,4 +10,16 @@
 
     <context:component-scan base-package="uy.gub.montevideo.gis.geomvd.geoserverext"/>
 
+    <!-- Pantalla de admin (Wicket) para el gap de pliego (roles/usuarios sin SQL) - variante
+         Windows nativo + AD FS. "securityCategory" ya esta registrado por gs-web-sec-core, no
+         hace falta declararlo de nuevo aca, solo referenciarlo por id. -->
+    <bean id="pluginetaUserRoleManagementPage" class="org.geoserver.web.MenuPageInfo">
+        <property name="id" value="plugineta.userRoleManagement" />
+        <property name="titleKey" value="plugineta.userRoleManagement.title" />
+        <property name="descriptionKey" value="plugineta.userRoleManagement.description" />
+        <property name="componentClass" value="uy.gub.montevideo.gis.geomvd.geoserverext.web.UserRoleManagementPage" />
+        <property name="category" ref="securityCategory" />
+        <property name="order" value="120" />
+    </bean>
+
 </beans>

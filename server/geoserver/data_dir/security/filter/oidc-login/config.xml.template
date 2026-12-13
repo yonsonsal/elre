@@ -1,0 +1,48 @@
+<oauth2LoginAuthentication>
+  <id>-6c65c687:1a20d374b63:-8001</id>
+  <name>oidc-login</name>
+  <className>org.geoserver.security.oauth2.login.GeoServerOAuth2LoginAuthenticationFilter</className>
+  <roleSource class="org.geoserver.security.config.PreAuthenticatedUserNameFilterConfig$PreAuthenticatedUserNameRoleSource">RoleService</roleSource>
+  <roleServiceName>jdbc_role_service</roleServiceName>
+  <baseRedirectUri>${OIDC_BASE_REDIRECT_URI}</baseRedirectUri>
+  <googleEnabled>false</googleEnabled>
+  <googleUserNameAttribute>email</googleUserNameAttribute>
+  <googleRedirectUri>${OIDC_BASE_REDIRECT_URI}web/login/oauth2/code/google</googleRedirectUri>
+  <gitHubEnabled>false</gitHubEnabled>
+  <gitHubUserNameAttribute>id</gitHubUserNameAttribute>
+  <gitHubRedirectUri>${OIDC_BASE_REDIRECT_URI}web/login/oauth2/code/gitHub</gitHubRedirectUri>
+  <msEnabled>false</msEnabled>
+  <msUserNameAttribute>sub</msUserNameAttribute>
+  <msRedirectUri>${OIDC_BASE_REDIRECT_URI}web/login/oauth2/code/microsoft</msRedirectUri>
+  <msScopes>openid profile email</msScopes>
+  <oidcEnabled>true</oidcEnabled>
+  <oidcClientId>${OIDC_CLIENT_ID}</oidcClientId>
+  <oidcClientSecret>${OIDC_CLIENT_SECRET}</oidcClientSecret>
+  <oidcUserNameAttribute>${OIDC_USERNAME_ATTRIBUTE}</oidcUserNameAttribute>
+  <!-- NO usar la sintaxis nativa de Spring "{baseUrl}/login/oauth2/code/oidc" aca: {baseUrl}
+       resuelve sin el "/web" (solo scheme+host+puerto+contexto "/geoserver"), y esa ruta de
+       callback no entra en el path protegido del filter chain "web" (/web/**) - confirmado en
+       vivo, 404 al volver de Keycloak. Tiene que ser un valor literal que SI caiga bajo /web/**. -->
+  <oidcRedirectUri>${OIDC_REDIRECT_URI}</oidcRedirectUri>
+  <oidcScopes>openid profile email</oidcScopes>
+  <oidcDiscoveryUri>${OIDC_DISCOVERY_URI}</oidcDiscoveryUri>
+  <oidcTokenUri>${OIDC_TOKEN_URI}</oidcTokenUri>
+  <oidcAuthorizationUri>${OIDC_AUTHORIZATION_URI}</oidcAuthorizationUri>
+  <oidcUserInfoUri>${OIDC_USERINFO_URI}</oidcUserInfoUri>
+  <oidcJwkSetUri>${OIDC_JWKS_URI}</oidcJwkSetUri>
+  <oidcLogoutUri>${OIDC_LOGOUT_URI}</oidcLogoutUri>
+  <oidcForceAuthorizationUriHttps>false</oidcForceAuthorizationUriHttps>
+  <oidcForceTokenUriHttps>false</oidcForceTokenUriHttps>
+  <oidcEnforceTokenValidation>true</oidcEnforceTokenValidation>
+  <oidcUsePKCE>false</oidcUsePKCE>
+  <oidcAuthenticationMethodPostSecret>false</oidcAuthenticationMethodPostSecret>
+  <oidcAllowUnSecureLogging>false</oidcAllowUnSecureLogging>
+  <postLogoutRedirectUri>${OIDC_BASE_REDIRECT_URI}web/</postLogoutRedirectUri>
+  <enableRedirectAuthenticationEntryPoint>false</enableRedirectAuthenticationEntryPoint>
+  <enableResourceServerMode>false</enableResourceServerMode>
+  <validateTokenAudience>false</validateTokenAudience>
+  <validateTokenAudienceClaimName>aud</validateTokenAudienceClaimName>
+  <msGraphMemberOf>false</msGraphMemberOf>
+  <msGraphAppRoleAssignments>false</msGraphAppRoleAssignments>
+  <onlyExternalListedRoles>false</onlyExternalListedRoles>
+</oauth2LoginAuthentication>

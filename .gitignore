@@ -42,6 +42,17 @@ target/
 # Archivos ZIP (grandes archivos binarios - plugins y distribuciones)
 server/*.zip
 server/geoserver/community-plugins-cache/*.zip
+# Filtro OIDC: el .template (con ${VAR}) es la fuente de verdad versionada; el config.xml real se
+# genera con docker/render-oidc-filter-config.sh a partir de .env (GeoServer no sustituye ${VAR} en
+# este tipo de archivo de seguridad - confirmado 2026-12-12, ver ese script). No versionar el
+# generado para no commitear secrets reales en un deploy que no sea de laboratorio.
+server/geoserver/data_dir/security/filter/oidc-login/config.xml
+# Excepcion: sec-oidc no tiene releases estables (solo builds nightly que rotan/se pisan en
+# build.geoserver.org) - se committea pinneado, igual que los jars vendorizados viejos en
+# server/geoserver/vendor/sec-oidc/ (ver ese README), para que `docker compose up` desde un clon
+# nuevo instale exactamente la build ya validada contra la imagen oficial 2.28.0, no "lo que haya"
+# en community-latest ese dia.
+!server/geoserver/community-plugins-cache/geoserver-2.28.0-sec-oidc-plugin.zip
 # Certificado del IdP y truststore generado - especificos de cada ambiente/cliente, no se
 # versionan (ver docker/build-idp-truststore.sh)
 server/geoserver/certs/*.cer

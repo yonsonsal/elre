@@ -34,6 +34,7 @@ services:
    ldap:
       image: osixia/openldap:1.5.0
       container_name: plugineta-ldap
+      profiles: ["ldap"]
       environment:
         LDAP_ORGANISATION: "Plugineta Organization"
         LDAP_DOMAIN: "plugineta.local"
@@ -65,6 +66,7 @@ services:
    ldap-admin:
       image: osixia/phpldapadmin:0.9.0
       container_name: plugineta-ldap-admin
+      profiles: ["ldap"]
       environment:
         PHPLDAPADMIN_LDAP_HOSTS: "ldap"
         PHPLDAPADMIN_HTTPS: "false"
@@ -72,6 +74,37 @@ services:
         - "8081:80"
       depends_on:
         - ldap
+      restart: on-failure
+
+   # Keycloak - IdP OIDC de laboratorio para la variante "Windows nativo + AD FS": sustituto
+   # dockerizado del AD FS real (inalcanzable desde este Docker). Importa el realm declarativo de
+   # server/keycloak/import/ al arrancar (--import-realm), con los mismos 5 usuarios de prueba que
+   # ya existen en el laboratorio AD FS de Windows (usuario1..usuario5 - ver
+   # windows/adfs-oidc-lab/04-Create-TestUsers.ps1 y 07-Create-AdminTestUsers.ps1). Modo
+   # "start-dev": datastore efimero a proposito - el realm se reconstruye de cero desde el JSON
+   # commiteado en cada arranque (create/destroy/recreate), no hace falta persistirlo.
+   keycloak:
+      image: quay.io/keycloak/keycloak:${KEYCLOAK_VERSION:-26.0}
+      container_name: plugineta-keycloak
+      profiles: ["oidc"]
+      command: start-dev --import-realm
+      environment:
+        - KEYCLOAK_ADMIN=${KEYCLOAK_ADMIN_USER:-admin}
+        - KEYCLOAK_ADMIN_PASSWORD=${KEYCLOAK_ADMIN_PASSWORD:-admin}
+        - KC_HTTP_ENABLED=true
+        - KC_HOSTNAME_STRICT=false
+        # URL completa (no solo el host) a proposito: a este contenedor se llega por 2 caminos
+        # distintos (navegador -> localhost:$KEYCLOAK_PORT ; GeoServer backend -> keycloak:8080,
+        # red interna de Docker). Con un hostname "pelado" Keycloak calcula el issuer tomando el
+        # host fijo pero el PUERTO del request que llego (confirmado en vivo: via :8083 emite
+        # issuer con :8083, via :8080 interno emite issuer con :8080 - URLs distintas, el filtro
+        # OIDC de GeoServer rechaza el token por "issuer" que no coincide). Con la URL completa acá
+        # Keycloak fuerza siempre el mismo issuer, sin importar por donde entro el request.
+        - KC_HOSTNAME=${KEYCLOAK_PUBLIC_URL:-http://localhost:8083}
+      volumes:
+        - ./server/keycloak/import:/opt/keycloak/data/import:ro
+      ports:
+        - "${KEYCLOAK_PORT:-8083}:8080"
       restart: on-failure
 
    # GeoServer (configuración de Kartoza)
@@ -102,14 +135,11 @@ services:
         - ./geomvd/GeoMvdCoreAPI/target/GeoMvdCoreAPI-1.1.0-SNAPSHOT.jar:/usr/local/tomcat/webapps/geoserver/WEB-INF/lib/GeoMvdCoreAPI.jar
         # gson: dependencia de GeoMvdCoreAPI que GeoServer no trae bundleada (ver Fase 0 del plan: log4j y org.json sí vienen ya, gson no)
         - ./geomvd/PluginetaGeoserverExt/target/webapp-lib/gson-2.8.5.jar:/usr/local/tomcat/webapps/geoserver/WEB-INF/lib/gson-2.8.5.jar
-        # sec-oidc (login OIDC/AD FS): PAUSADO - ver server/geoserver/vendor/sec-oidc/README.md.
-        # Los 2 jars vendorizados ahi no alcanzan solos (falta al menos una dependencia de Spring
-        # Security OAuth2/JOSE que no viene en esta imagen - error real:
-        # NoClassDefFoundError: org/springframework/security/oauth2/jwt/JwtDecoderFactory).
-        # Se retoma copiando el WEB-INF/lib COMPLETO de la instalacion nativa ya validada en la VM,
-        # no adivinando jar por jar. Montar de nuevo cuando eso este listo:
-        # - ./server/geoserver/vendor/sec-oidc/gs-sec-oidc-core-2.28-SNAPSHOT.jar:/usr/local/tomcat/webapps/geoserver/WEB-INF/lib/gs-sec-oidc-core-2.28-SNAPSHOT.jar
-        # - ./server/geoserver/vendor/sec-oidc/gs-sec-oidc-web-2.28-SNAPSHOT.jar:/usr/local/tomcat/webapps/geoserver/WEB-INF/lib/gs-sec-oidc-web-2.28-SNAPSHOT.jar
+        # sec-oidc (login OIDC): ya NO se monta como 2 jars sueltos (le faltaban las dependencias
+        # Spring Security OAuth2/JOSE - NoClassDefFoundError: JwtDecoderFactory). Reemplazado por
+        # la build community completa, instalada por install-extensions.sh via
+        # COMMUNITY_EXTENSIONS=sec-oidc mas abajo (trae todas sus dependencias) - ver
+        # server/geoserver/vendor/sec-oidc/README.md para el detalle y el checksum validado.
       ports:
         - "${GEOSERVER_PORT:-8080}:8080"
       restart: on-failure
@@ -169,11 +199,34 @@ services:
         - POSTGRES_JNDI_RESOURCE_NAME=jboss/datasources/pluginetaDS
         - POSTGRES_USERNAME=${POSTGRES_USER:-gis_user}
         - POSTGRES_PASSWORD=${POSTGRES_PASS:-gis_password}
+        # Filtro OIDC (security/filter/oidc-login/config.xml) - variables que GeoServer sustituye
+        # dentro de ese config.xml via ${...}. Hoy apuntan a Keycloak (ver .env para el detalle del
+        # split autorización/logout/discovery vs token/userinfo/jwks); para la variante real
+        # "Windows nativo + AD FS" se redefinen estos mismos nombres, el filtro no cambia.
+        - OIDC_CLIENT_ID=${OIDC_CLIENT_ID:-geoserver}
+        - OIDC_CLIENT_SECRET=${OIDC_CLIENT_SECRET:-}
+        - OIDC_USERNAME_ATTRIBUTE=${OIDC_USERNAME_ATTRIBUTE:-preferred_username}
+        - OIDC_BASE_REDIRECT_URI=${OIDC_BASE_REDIRECT_URI:-http://localhost:8080/geoserver/}
+        - OIDC_REDIRECT_URI=${OIDC_REDIRECT_URI:-http://localhost:8080/geoserver/web/login/oauth2/code/oidc}
+        - OIDC_DISCOVERY_URI=${OIDC_DISCOVERY_URI:-}
+        - OIDC_AUTHORIZATION_URI=${OIDC_AUTHORIZATION_URI:-}
+        - OIDC_LOGOUT_URI=${OIDC_LOGOUT_URI:-}
+        - OIDC_TOKEN_URI=${OIDC_TOKEN_URI:-}
+        - OIDC_USERINFO_URI=${OIDC_USERINFO_URI:-}
+        - OIDC_JWKS_URI=${OIDC_JWKS_URI:-}
+        # NOTA: estas OIDC_* variables NO las lee GeoServer en runtime via ${...} (confirmado en
+        # vivo: ese filtro de seguridad no sustituye env vars, a diferencia de otros config.xml de
+        # GeoServer). Estan acá solo para que fetch/render scripts del lado del host las vean via
+        # `docker compose exec` si hiciera falta - la sustitución real pasa por
+        # docker/render-oidc-filter-config.sh ANTES de levantar geoserver (ver ese script).
 
+      # OJO: "ldap" y "keycloak" NO van acá - cada uno vive en un profile distinto (ldap /
+      # oidc) y el OTRO no arranca cuando corrés con el profile que no lo incluye;
+      # un depends_on duro acá rompería "docker compose up" en ese caso. GeoServer no necesita que
+      # esten arriba en el momento de SU PROPIO arranque, solo cuando alguien intenta loguearse -
+      # su "restart: on-failure" + los healthchecks de cada login method ya cubren ese margen.
       depends_on:
         db:
-          condition: service_healthy
-        ldap:
           condition: service_healthy
       healthcheck:
         test: [ "CMD-SHELL", "curl --fail --silent --write-out 'HTTP CODE : %{http_code}\n' --output /dev/null -u $${GEOSERVER_ADMIN_USER}:$${GEOSERVER_ADMIN_PASSWORD} http://localhost:8080/$${GEOSERVER_CONTEXT_ROOT}/rest/about/version.xml" ]

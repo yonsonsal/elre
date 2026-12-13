@@ -1,0 +1,106 @@
+{
+  "realm": "plugineta-lab",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "clients": [
+    {
+      "clientId": "geoserver",
+      "name": "GeoServer (variante Windows nativo + AD FS - IdP de laboratorio)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "lab-oidc-secret-not-for-prod",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:8080/geoserver/web/login/oauth2/code/oidc"
+      ],
+      "webOrigins": [
+        "http://localhost:8080"
+      ],
+      "fullScopeAllowed": true,
+      "attributes": {
+        "post.logout.redirect.uris": "http://localhost:8080/geoserver/web/*"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "usuario1",
+      "firstName": "Ana",
+      "lastName": "Lectora",
+      "email": "usuario1@plugineta-lab.local",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "LabUser!2026",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "usuario2",
+      "firstName": "Beto",
+      "lastName": "Editor",
+      "email": "usuario2@plugineta-lab.local",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "LabUser!2026",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "usuario3",
+      "firstName": "Cora",
+      "lastName": "SinRol",
+      "email": "usuario3@plugineta-lab.local",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "LabUser!2026",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "usuario4",
+      "firstName": "Dario",
+      "lastName": "AdminWorkspace",
+      "email": "usuario4@plugineta-lab.local",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "LabUser!2026",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "usuario5",
+      "firstName": "Eva",
+      "lastName": "AdminGlobal",
+      "email": "usuario5@plugineta-lab.local",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "LabUser!2026",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}

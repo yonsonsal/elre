@@ -42,6 +42,25 @@
             <version>${geoserver.version}</version>
             <scope>provided</scope>
         </dependency>
+        <!-- Pantalla de administracion (Wicket) de Fase D/pliego: gestion de roles/usuarios sin
+             SQL. Solo gs-web-core hace falta para compilar (GeoServerSecuredPage, MenuPageInfo,
+             Category) - la categoria "Security" del menu (bean securityCategory) se referencia
+             por id en applicationContext.xml, ya registrada en runtime por gs-web-sec-core (que
+             GeoServer trae puesto, no hace falta declararlo como dependencia de compilacion). -->
+        <dependency>
+            <groupId>org.geoserver.web</groupId>
+            <artifactId>gs-web-core</artifactId>
+            <version>${geoserver.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <!-- AbstractSecurityPage (getRoleStore/getRoleService ya resueltos) vive aca, no en
+             gs-web-core. -->
+        <dependency>
+            <groupId>org.geoserver.web</groupId>
+            <artifactId>gs-web-sec-core</artifactId>
+            <version>${geoserver.version}</version>
+            <scope>provided</scope>
+        </dependency>
         <dependency>
             <groupId>javax.servlet</groupId>
             <artifactId>javax.servlet-api</artifactId>
@@ -73,6 +92,21 @@
     </dependencies>
 
     <build>
+        <!-- Wicket espera el markup (.html) en el mismo paquete que la clase, en el classpath -
+             Maven por default solo empaqueta src/main/resources, no copia los .html que viven
+             junto a los .java en src/main/java. Sin esto, la pagina Wicket se rompe con un NPE
+             raro en el render del <head> (el markup del child simplemente no existe en el jar). -->
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <resource>
+                <directory>src/main/java</directory>
+                <includes>
+                    <include>**/*.html</include>
+                </includes>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <artifactId>maven-compiler-plugin</artifactId>
