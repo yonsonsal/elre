@@ -1,0 +1,10 @@
+<bearerJwtAuthentication>
+  <id>-6c65c687:1a20d374b63:-8002</id>
+  <name>oidc-bearer</name>
+  <className>uy.gub.montevideo.gis.geomvd.geoserverext.security.BearerJwtAuthenticationFilter</className>
+  <roleSource class="org.geoserver.security.config.PreAuthenticatedUserNameFilterConfig$PreAuthenticatedUserNameRoleSource">RoleService</roleSource>
+  <roleServiceName>jdbc_role_service</roleServiceName>
+  <jwksUri>${OIDC_JWKS_URI}</jwksUri>
+  <usernameClaim>${OIDC_USERNAME_ATTRIBUTE}</usernameClaim>
+  <expectedIssuer>${OIDC_ISSUER}</expectedIssuer>
+</bearerJwtAuthentication>

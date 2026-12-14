@@ -39,7 +39,11 @@
   <oidcAllowUnSecureLogging>false</oidcAllowUnSecureLogging>
   <postLogoutRedirectUri>${OIDC_BASE_REDIRECT_URI}web/</postLogoutRedirectUri>
   <enableRedirectAuthenticationEntryPoint>false</enableRedirectAuthenticationEntryPoint>
-  <enableResourceServerMode>false</enableResourceServerMode>
+  <!-- Habilita que este MISMO filtro tambien valide pedidos con "Authorization: Bearer <token>"
+       (sin sesion/cookie), ademas del login por navegador de arriba - necesario para que QGIS
+       (y cualquier cliente API) pueda autenticarse contra WFS/REST con el token de SSO. No pisa
+       el login de navegador, Spring Security elige segun el formato del header. -->
+  <enableResourceServerMode>true</enableResourceServerMode>
   <validateTokenAudience>false</validateTokenAudience>
   <validateTokenAudienceClaimName>aud</validateTokenAudienceClaimName>
   <msGraphMemberOf>false</msGraphMemberOf>

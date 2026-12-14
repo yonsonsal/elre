@@ -214,6 +214,7 @@ services:
         - OIDC_TOKEN_URI=${OIDC_TOKEN_URI:-}
         - OIDC_USERINFO_URI=${OIDC_USERINFO_URI:-}
         - OIDC_JWKS_URI=${OIDC_JWKS_URI:-}
+        - OIDC_ISSUER=${OIDC_ISSUER:-}
         # NOTA: estas OIDC_* variables NO las lee GeoServer en runtime via ${...} (confirmado en
         # vivo: ese filtro de seguridad no sustituye env vars, a diferencia de otros config.xml de
         # GeoServer). Estan acá solo para que fetch/render scripts del lado del host las vean via

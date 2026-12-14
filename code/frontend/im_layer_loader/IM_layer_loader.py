@@ -37,6 +37,7 @@ from .modulos.seguridad.funcionesAutenticacion import FuncionesAutenticacion
 from .modulos.utilidades.funcionesExportacion import FuncionesExportacion
 from .modulos.aplicaciones.aplicaciones import Aplicaciones
 from .modulos.servicios.geoserverApi import GeoserverApi
+from .modulos.servicios.serviciosRest import CredencialOidc
 from .modulos.properties.configProperties import ConfigProperties
 from .modulos.utilidades.funcionesMapa import FuncionesMapa
 from .modulos.configuraCapasProyecto import ConfiguraCapasProyecto
@@ -300,10 +301,35 @@ class IMLayerLoader:
             "Verifique en Geoserver."
         )
 
-    def traerWorkspaces(self):
-        retorno=""
-        urlGeoserver = ConfigProperties.getPropery("Geoserver", "urlApi")
+    def _poblarWorkspacesYBloquearLogin(self, workspaces):
+        """Comun a los dos modos de login (LDAP y SSO): puebla listApp con la respuesta de
+        getWorkspacesUser y, si vino bien, bloquea ambas formas de volver a autenticar (no tiene
+        sentido permitir mezclar LDAP y SSO en la misma sesion del dialogo). Devuelve el mensaje
+        de error, o "" si vino bien."""
         listApp = self.dlg.findChild(QListWidget, "listApp")
+        cantidadWorkspaces = 0
+        if workspaces is not None:
+            try:
+                cantidadWorkspaces = len(workspaces['workspaces']['workspace'])
+            except:
+                cantidadWorkspaces = 0
+        if cantidadWorkspaces == 0:
+            return "No se pudo recuperar ningun workspace"
+
+        for wksp in workspaces['workspaces']['workspace']:
+            listApp.addItem(wksp['name'].upper())
+        self.dlg.findChild(QLineEdit, "lineEditUser").setEnabled(False)
+        self.dlg.findChild(QLineEdit, "lineEditPass").setEnabled(False)
+        self.dlg.findChild(QToolButton, "authUser").setVisible(False)
+        self.dlg.findChild(QToolButton, "authUserOidc").setVisible(False)
+        self.dlg.findChild(QToolButton, "authUserAgain").setVisible(True)
+        if cantidadWorkspaces == 1:
+            listApp.setCurrentRow(0)
+            listApp.item(0).setSelected(True)
+        return ""
+
+    def traerWorkspaces(self):
+        urlGeoserver = ConfigProperties.getPropery("Geoserver", "urlApi")
         self.userLogin = self.dlg.findChild(QLineEdit, "lineEditUser").text()
         self.passLogin = self.dlg.findChild(QLineEdit, "lineEditPass").text()
 
@@ -312,29 +338,40 @@ class IMLayerLoader:
         else:
             #INVOCO LA API DE GEOSERVER PARA TRAERME LOS WORKSPACES DEL USUARIO
             workspaces = GeoserverApi.getWorkspacesUser(urlGeoserver, self.userLogin, self.passLogin)
-            cantidadWorkspaces = 0
-            if workspaces is not None:
-                vieneMetadataWorkspace = False
-                try:
-                    cantidadWorkspaces = len(workspaces['workspaces']['workspace'])
-                    if cantidadWorkspaces > 0:
-                        vieneMetadataWorkspace = True
-                except:
-                    vieneMetadataWorkspace = False
-                if vieneMetadataWorkspace:
-                    for wksp in workspaces['workspaces']['workspace']:
-                        listApp.addItem(wksp['name'].upper())
-                    self.dlg.findChild(QLineEdit, "lineEditUser").setEnabled(False)
-                    self.dlg.findChild(QLineEdit, "lineEditPass").setEnabled(False)
-                    self.dlg.findChild(QToolButton, "authUser").setVisible(False)
-                    self.dlg.findChild(QToolButton, "authUserAgain").setVisible(True)
-                    if cantidadWorkspaces == 1:
-                        listApp.setCurrentRow(0)
-                        listApp.item(0).setSelected(True)
-                else:
-                    retorno = "No se pudo recuperar ningun workspace"
-            else:
-                retorno = "No se pudo recuperar ningun workspace"
+            retorno = self._poblarWorkspacesYBloquearLogin(workspaces)
+        if retorno != "":
+            QtWidgets.QMessageBox.information(None, "Proceso Carga y Configuración Capas", retorno)
+
+    def iniciarSesionOidc(self):
+        """Login SSO, alternativo al formulario usuario/contraseña de arriba (botón
+        "Iniciar sesión SSO") - ver ConfigProperties.getOidcConfig para la config por ambiente.
+        A diferencia de LDAP no hay contraseña: la identidad se resuelve via el claim configurado
+        (default preferred_username) del userinfo del IdP, despues de que QGIS complete el login
+        interactivo (navegador) usando la QgsAuthMethodConfig tipo OAuth2 recien creada."""
+        oidcConfig = ConfigProperties.getOidcConfig()
+        if oidcConfig is None:
+            QtWidgets.QMessageBox.warning(
+                None, "SSO no disponible",
+                "Este ambiente no tiene inicio de sesión único (SSO) configurado.")
+            return
+
+        authcfg = FuncionesAutenticacion.cargarAutenticacionOAuth2(oidcConfig)
+        username = FuncionesAutenticacion.obtenerUsernameOidc(
+            oidcConfig["userinfoUrl"], oidcConfig["usernameClaim"])
+        if not username:
+            QtWidgets.QMessageBox.warning(
+                None, "Error de autenticación",
+                "No se pudo completar el inicio de sesión único (SSO).")
+            return
+
+        urlGeoserver = ConfigProperties.getPropery("Geoserver", "urlApi")
+        self.userLogin = username
+        self.passLogin = CredencialOidc(authcfg)
+
+        #INVOCO LA API DE GEOSERVER PARA TRAERME LOS WORKSPACES DEL USUARIO (con Bearer, via
+        #ServiciosRest.invocarRestGetAuth -> detecta CredencialOidc automaticamente)
+        workspaces = GeoserverApi.getWorkspacesUser(urlGeoserver, self.userLogin, self.passLogin)
+        retorno = self._poblarWorkspacesYBloquearLogin(workspaces)
         if retorno != "":
             QtWidgets.QMessageBox.information(None, "Proceso Carga y Configuración Capas", retorno)
 
@@ -363,6 +400,11 @@ class IMLayerLoader:
                 cbox.setVisible(False)
 
     def habilitaAutenticar(self):
+        # Sin esto, "Volver a Autenticar" solo limpiaba el formulario LDAP - la config OAuth2 de
+        # SSO (con su token guardado, "persistToken": true) seguia viva, asi que un login nuevo
+        # reusaba el token anterior en vez de pedir login real. Esto fuerza login real siempre,
+        # incluso si no se venia de una sesion SSO (la funcion no hace nada si no existe).
+        FuncionesAutenticacion.cerrarSesionOidc()
         self.dlg.findChild(QLineEdit, "lineEditUser").setText("")
         self.dlg.findChild(QLineEdit, "lineEditPass").setText("")
         self.dlg.findChild(QListWidget, "listApp").clear()
@@ -370,7 +412,9 @@ class IMLayerLoader:
         self.dlg.findChild(QLineEdit, "lineEditUser").setEnabled(True)
         self.dlg.findChild(QLineEdit, "lineEditPass").setEnabled(True)
         self.dlg.findChild(QToolButton, "authUser").setVisible(True)
+        self.dlg.findChild(QToolButton, "authUserOidc").setVisible(True)
         self.dlg.findChild(QLineEdit, "lineEditUser").setFocus()
+        FuncionesAutenticacion.modoActivo = "ldap"
 
     def run(self):
 
@@ -382,6 +426,8 @@ class IMLayerLoader:
             self.dlg = IMLayerLoaderDialog()
             authUser = self.dlg.findChild(QToolButton, "authUser")
             authUser.clicked.connect(self.traerWorkspaces)
+            authUserOidc = self.dlg.findChild(QToolButton, "authUserOidc")
+            authUserOidc.clicked.connect(self.iniciarSesionOidc)
             authUserAgain = self.dlg.findChild(QToolButton, "authUserAgain")
             authUserAgain.clicked.connect(self.habilitaAutenticar)
             self.dlg.findChild(QListWidget, "listApp").itemSelectionChanged.connect(self.actualizarCapasBaseUI)
@@ -424,7 +470,11 @@ class IMLayerLoader:
         self.dlg.findChild(QLineEdit, "lineEditUser").setEnabled(True)
         self.dlg.findChild(QLineEdit, "lineEditPass").setEnabled(True)
         self.dlg.findChild(QToolButton, "authUser").setVisible(True)
+        # El boton de SSO solo se muestra si el ambiente activo tiene [Oidc] configurado (ver
+        # ConfigProperties.getOidcConfig) - si no, el plugin se comporta exactamente como antes.
+        self.dlg.findChild(QToolButton, "authUserOidc").setVisible(ConfigProperties.getOidcConfig() is not None)
         self.dlg.findChild(QToolButton, "authUserAgain").setVisible(False)
+        FuncionesAutenticacion.modoActivo = "ldap"
 
         # show the dialog
         self.dlg.show()
@@ -438,8 +488,12 @@ class IMLayerLoader:
             progress_dialog.setRange(0, 0)
             progress_dialog.show()
 
-            self.userLogin = l_userLogin.text()
-            self.passLogin = l_passLogin.text()
+            # Si el login fue por SSO, self.userLogin/self.passLogin ya quedaron seteados por
+            # iniciarSesionOidc (preferred_username / CredencialOidc) - los campos de texto estan
+            # deshabilitados y vacios en ese caso, pisarlos aca los dejaria vacios por error.
+            if FuncionesAutenticacion.modoActivo != "oidc":
+                self.userLogin = l_userLogin.text()
+                self.passLogin = l_passLogin.text()
             logger.info("             ------")
             logger.info(f"<<< Pantalla Principal - Usuario: {self.userLogin} - Version: {ConfigProperties.getVersion()} - ambiente: {ambiente} >>>")
 

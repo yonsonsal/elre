@@ -6,6 +6,7 @@ from .aplicaciones.aplicaciones import Aplicaciones
 from .seguridad.funcionesAutenticacion import FuncionesAutenticacion
 from .servicios.geoserverApi import GeoserverApi
 from .servicios.serviciosCapas import ServiciosCapas
+from .servicios.serviciosRest import CredencialOidc
 from .utilidades.funcionesExportacion import FuncionesExportacion
 from .utilidades.funcionesMapa import FuncionesMapa
 from .properties.configProperties import ConfigProperties
@@ -22,7 +23,11 @@ class CargaCapasProyecto :
         #INVOCO LA API DE GEOSERVER PARA TRAERME LAS CAPAS DE UN WORKSPACE DETERMINADO
         layers = GeoserverApi.getLayersFromWorkspace(aplicacion, urlGeoserver, userLogin, passLogin)
         if layers is not None:
-            FuncionesAutenticacion.cargarAutenticacionBasic(userLogin, passLogin)
+            # En modo OIDC la QgsAuthMethodConfig (tipo OAuth2) ya se creo una sola vez al hacer
+            # login (ver IM_layer_loader.iniciarSesionOidc) - no hay "una por username" como en
+            # LDAP, asi que no hay nada que (re)guardar aca.
+            if not isinstance(passLogin, CredencialOidc):
+                FuncionesAutenticacion.cargarAutenticacionBasic(userLogin, passLogin)
             vieneMetadataWorkspace = False
             try:
                 if len(layers['layers']['layer']) > 0:
@@ -90,7 +95,14 @@ class CargaCapasProyecto :
                         dsu.setParam( 'url', wfs_url)
                         dsu.setParam( 'typename', capa)
                         dsu.setParam( 'version', '1.1.0')
-                        dsu.setAuthConfigId(userLogin)
+                        # En modo OIDC "passLogin" es una CredencialOidc (no hay password real) -
+                        # la capa se autentica con la QgsAuthMethodConfig tipo OAuth2 ya creada,
+                        # nunca con "userLogin" (que paso a ser el preferred_username, no un id de
+                        # config de autenticacion).
+                        if isinstance(passLogin, CredencialOidc):
+                            dsu.setAuthConfigId(passLogin.authcfg)
+                        else:
+                            dsu.setAuthConfigId(userLogin)
                         # creo la capa
                         layerToLoad = QgsVectorLayer(dsu.uri(), capa, "WFS")
                     else:
@@ -104,7 +116,10 @@ class CargaCapasProyecto :
                         uri = QgsDataSourceUri()
                         for key, val in uri_config.items():
                             uri.setParam(key, val)
-                        uri.setAuthConfigId(userLogin)
+                        if isinstance(passLogin, CredencialOidc):
+                            uri.setAuthConfigId(passLogin.authcfg)
+                        else:
+                            uri.setAuthConfigId(userLogin)
 
                         layerToLoad = QgsRasterLayer(str(uri.encodedUri(), "utf-8"), capa, "wms")
                         

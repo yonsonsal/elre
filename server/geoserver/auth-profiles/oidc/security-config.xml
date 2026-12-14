@@ -20,13 +20,22 @@
     </filters>
     <filters name="rest" class="org.geoserver.security.ServiceLoginFilterChain" interceptorName="restInterceptor" exceptionTranslationName="exception" path="/rest.*,/rest/**" disabled="false" allowSessionCreation="false" ssl="false" matchHTTPMethod="false">
       <filter>basic</filter>
+      <filter>oidc-bearer</filter>
       <filter>anonymous</filter>
     </filters>
     <filters name="gwc" class="org.geoserver.security.ServiceLoginFilterChain" interceptorName="restInterceptor" exceptionTranslationName="exception" path="/gwc/rest.*,/gwc/rest/**" disabled="false" allowSessionCreation="false" ssl="false" matchHTTPMethod="false">
       <filter>basic</filter>
+      <filter>oidc-bearer</filter>
     </filters>
+    <!-- "default" es el que importa para QGIS - cubre WMS/WFS (incluido WFS-T de escritura), no
+         solo REST. "oidc-bearer" (filtro propio, ver docs/plan-oidc-bearer-geoserver.md) valida
+         Bearer tokens y resuelve roles contra jdbc_role_service por username - no reemplaza a
+         "basic", conviven igual que en los otros chains (Spring Security elige segun el formato
+         del header Authorization). "oidc-login" (sec-oidc, login de navegador) NO va aca, solo
+         en el chain "web" - su modo resource-server no resuelve roles por username (ver el doc). -->
     <filters name="default" class="org.geoserver.security.ServiceLoginFilterChain" interceptorName="interceptor" exceptionTranslationName="exception" path="/**" disabled="false" allowSessionCreation="false" ssl="false" matchHTTPMethod="false">
       <filter>basic</filter>
+      <filter>oidc-bearer</filter>
       <filter>anonymous</filter>
     </filters>
   </filterChain>

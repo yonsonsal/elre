@@ -84,6 +84,30 @@ class ConfigProperties:
 
 
 	@staticmethod
+	def getOidcConfig():
+		"""None si el config.properties del ambiente activo no tiene seccion [Oidc] (perfil LDAP
+		puro, sin SSO configurado para este ambiente) - asi la UI puede ocultar el boton de login
+		SSO sin reventar. Nunca hardcodear un IdP concreto (Keycloak/AD FS) en el nombre de las
+		claves - son genericas, el valor real (URLs/clientId) sale del .properties de cada
+		ambiente/instalacion."""
+		confProp = ConfigProperties()
+		ambiente = confProp.__cargarAmbiente()
+		prop = confProp.__cargarProperties(ambiente)
+		if not prop.has_section("Oidc"):
+			return None
+		return {
+			"clientId": prop.get("Oidc", "clientId"),
+			"authorizationUrl": prop.get("Oidc", "authorizationUrl"),
+			"tokenUrl": prop.get("Oidc", "tokenUrl"),
+			"refreshTokenUrl": prop.get("Oidc", "refreshTokenUrl"),
+			"userinfoUrl": prop.get("Oidc", "userinfoUrl"),
+			"scope": prop.get("Oidc", "scope"),
+			"redirectHost": prop.get("Oidc", "redirectHost"),
+			"redirectPort": prop.get("Oidc", "redirectPort"),
+			"usernameClaim": prop.get("Oidc", "usernameClaim", fallback="preferred_username"),
+		}
+
+	@staticmethod
 	def getVersion():
 		config = configparser.ConfigParser(interpolation=None)
 		config.read(os.path.join(os.path.dirname(__file__), '../../metadata.txt'))

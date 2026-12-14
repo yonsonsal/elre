@@ -1,12 +1,12 @@
 #!/bin/bash
-# Genera security/filter/oidc-login/config.xml a partir de su .template, sustituyendo las
-# variables OIDC_* definidas en .env.
+# Genera security/filter/{oidc-login,oidc-bearer}/config.xml a partir de sus .template,
+# sustituyendo las variables OIDC_* definidas en .env.
 #
-# Por que hace falta: GeoServer NO sustituye ${VAR} en el config.xml de este tipo de filtro de
-# seguridad (confirmado en vivo 2026-12-12 - Spring Security recibe el texto literal "${VAR}" y
-# explota con "Not enough variable values available to expand 'VAR'", tratando el "{VAR}" como su
-# propia sintaxis de template de redirect-uri). El mecanismo ${VAR} SI funciona para otras cosas
-# (parametros de datastore, por ejemplo), pero no para este filtro - no asumir que es generico.
+# Por que hace falta: GeoServer NO sustituye ${VAR} en el config.xml de estos filtros de seguridad
+# (confirmado en vivo 2026-12-12 - Spring Security recibe el texto literal "${VAR}" y explota con
+# "Not enough variable values available to expand 'VAR'", tratando el "{VAR}" como su propia
+# sintaxis de template de redirect-uri). El mecanismo ${VAR} SI funciona para otras cosas
+# (parametros de datastore, por ejemplo), pero no para estos filtros - no asumir que es generico.
 #
 # Uso (antes de 'docker compose up', cada vez que cambie algun OIDC_* en .env):
 #   ./docker/render-oidc-filter-config.sh
@@ -20,8 +20,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 ENV_FILE="${PROJECT_ROOT}/.env"
-TEMPLATE="${PROJECT_ROOT}/server/geoserver/data_dir/security/filter/oidc-login/config.xml.template"
-OUTPUT="${PROJECT_ROOT}/server/geoserver/data_dir/security/filter/oidc-login/config.xml"
+FILTER_DIR="${PROJECT_ROOT}/server/geoserver/data_dir/security/filter"
 
 if [[ -f "${ENV_FILE}" ]]; then
   # Igual que fetch-community-extensions.sh: una variable ya exportada en el shell gana por sobre
@@ -46,6 +45,7 @@ VARS=(
   OIDC_USERINFO_URI
   OIDC_JWKS_URI
   OIDC_LOGOUT_URI
+  OIDC_ISSUER
 )
 
 for v in "${VARS[@]}"; do
@@ -55,14 +55,29 @@ for v in "${VARS[@]}"; do
   fi
 done
 
-content="$(cat "${TEMPLATE}")"
-for v in "${VARS[@]}"; do
-  value="${!v}"
-  # Escapar & y el separador de sed en el valor, por si alguna URL lo trae.
-  escaped="${value//\\/\\\\}"
-  escaped="${escaped//&/\\&}"
-  content="$(printf '%s' "${content}" | sed "s|\${${v}}|${escaped}|g")"
-done
+render_one() {
+  local name="$1"
+  local template="${FILTER_DIR}/${name}/config.xml.template"
+  local output="${FILTER_DIR}/${name}/config.xml"
 
-printf '%s' "${content}" > "${OUTPUT}"
-echo "[render-oidc-filter-config] Generado ${OUTPUT}"
+  if [[ ! -f "${template}" ]]; then
+    echo "[render-oidc-filter-config] ERROR: no existe ${template}" >&2
+    exit 1
+  fi
+
+  local content
+  content="$(cat "${template}")"
+  for v in "${VARS[@]}"; do
+    local value="${!v}"
+    # Escapar & y el separador de sed en el valor, por si alguna URL lo trae.
+    local escaped="${value//\\/\\\\}"
+    escaped="${escaped//&/\\&}"
+    content="$(printf '%s' "${content}" | sed "s|\${${v}}|${escaped}|g")"
+  done
+
+  printf '%s' "${content}" > "${output}"
+  echo "[render-oidc-filter-config] Generado ${output}"
+}
+
+render_one "oidc-login"
+render_one "oidc-bearer"

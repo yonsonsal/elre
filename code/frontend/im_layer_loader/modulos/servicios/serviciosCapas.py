@@ -2,7 +2,8 @@ import qgis
 from qgis.core import *
 from qgis.gui import *
 
-from .serviciosRest import ServiciosRest
+from .serviciosRest import ServiciosRest, CredencialOidc
+from ..seguridad.funcionesAutenticacion import FuncionesAutenticacion
 from ..utilidades.funcionesGenericas import FuncionesGenericas
 
 
@@ -11,9 +12,14 @@ class ServiciosCapas :
 	@staticmethod
 	def _obtenerPassword(nombreUsuario):
 		# La contraseña no viaja como parámetro por las llamadas (requeriría cambiar la firma
-		# de varias funciones de formularios/*.py). Se recupera del Auth Manager de QGIS, donde
-		# ya queda guardada por FuncionesAutenticacion.cargarAutenticacionBasic al hacer login
-		# (misma config, id = nombreUsuario). Ver plan de migración de plataforma, Fase 4.
+		# de varias funciones de formularios/*.py). En modo LDAP se recupera del Auth Manager de
+		# QGIS, donde ya queda guardada por FuncionesAutenticacion.cargarAutenticacionBasic al
+		# hacer login (misma config, id = nombreUsuario). Ver plan de migración de plataforma,
+		# Fase 4. En modo OIDC no hay contraseña real - se devuelve una CredencialOidc envolviendo
+		# la config OAuth2 ya creada (ver FuncionesAutenticacion.cargarAutenticacionOAuth2); los
+		# métodos de ServiciosRest la reconocen y usan Bearer en vez de Basic.
+		if FuncionesAutenticacion.modoActivo == "oidc":
+			return CredencialOidc(FuncionesAutenticacion.OIDC_AUTHCFG_ID)
 		am = QgsApplication.authManager()
 		cfg = QgsAuthMethodConfig()
 		am.loadAuthenticationConfig(nombreUsuario, cfg, True)

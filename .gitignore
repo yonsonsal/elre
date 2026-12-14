@@ -47,6 +47,7 @@ server/geoserver/community-plugins-cache/*.zip
 # este tipo de archivo de seguridad - confirmado 2026-12-12, ver ese script). No versionar el
 # generado para no commitear secrets reales en un deploy que no sea de laboratorio.
 server/geoserver/data_dir/security/filter/oidc-login/config.xml
+server/geoserver/data_dir/security/filter/oidc-bearer/config.xml
 # Excepcion: sec-oidc no tiene releases estables (solo builds nightly que rotan/se pisan en
 # build.geoserver.org) - se committea pinneado, igual que los jars vendorizados viejos en
 # server/geoserver/vendor/sec-oidc/ (ver ese README), para que `docker compose up` desde un clon
@@ -60,6 +61,7 @@ server/geoserver/certs/*.crt
 server/geoserver/certs/*.jks
 code/backend/GeoMvd-DFR/WebContent/plugins/**/*.zip
 code/frontend/*.zip
+code/frontend/dist/
 
 # Temporales
 tmp/

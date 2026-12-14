@@ -15,15 +15,36 @@
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
       "redirectUris": [
-        "http://localhost:8080/geoserver/web/login/oauth2/code/oidc"
+        "http://localhost:8080/geoserver/web/login/oauth2/code/oidc",
+        "http://plugineta-lab.local:8080/geoserver/web/login/oauth2/code/oidc"
       ],
       "webOrigins": [
-        "http://localhost:8080"
+        "http://localhost:8080",
+        "http://plugineta-lab.local:8080"
       ],
       "fullScopeAllowed": true,
       "attributes": {
-        "post.logout.redirect.uris": "http://localhost:8080/geoserver/web/*"
+        "post.logout.redirect.uris": "http://localhost:8080/geoserver/web/*##http://plugineta-lab.local:8080/geoserver/web/*"
       }
+    },
+    {
+      "clientId": "qgis-plugin",
+      "name": "Plugin QGIS (cliente publico + PKCE, variante Windows nativo + AD FS)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:7070/*",
+        "http://127.0.0.1:7070/*",
+        "http://plugineta-lab.local:7070/*"
+      ],
+      "webOrigins": [
+        "+"
+      ],
+      "fullScopeAllowed": true,
+      "attributes": {}
     }
   ],
   "users": [

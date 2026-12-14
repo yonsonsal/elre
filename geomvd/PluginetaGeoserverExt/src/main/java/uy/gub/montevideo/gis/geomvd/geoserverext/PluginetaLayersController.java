@@ -129,11 +129,4 @@ public class PluginetaLayersController extends RestBaseController {
             SridRegistry.clearCurrent();
         }
     }
-
-    @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<String> getLayers(@PathVariable String appName, HttpServletRequest req) {
-        ConfigParser data = ConfigParser.getInstanceAppMap(appName);
-        Usuario user = SecurityHelper.getCurrentUser(currentUsername(), req);
-        return ResponseEntity.ok(JsonUtils.generateJSON(RolesUtils.getLayerswithRolesPlugineta(data.getAppData(), user)));
-    }
 }

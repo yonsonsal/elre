@@ -311,6 +311,22 @@
     <string>Autenticar Usuario</string>
    </property>
   </widget>
+  <widget class="QToolButton" name="authUserOidc">
+   <property name="geometry">
+    <rect>
+     <x>40</x>
+     <y>205</y>
+     <width>141</width>
+     <height>23</height>
+    </rect>
+   </property>
+   <property name="toolTip">
+    <string>Inicio de sesion unico (SSO) - solo disponible si el ambiente tiene SSO configurado</string>
+   </property>
+   <property name="text">
+    <string>Iniciar sesión SSO</string>
+   </property>
+  </widget>
   <widget class="QLabel" name="CapasBase_3">
    <property name="geometry">
     <rect>
@@ -419,6 +435,7 @@
   <zorder>CapasBase_2</zorder>
   <zorder>listApp</zorder>
   <zorder>authUser</zorder>
+  <zorder>authUserOidc</zorder>
   <zorder>CapasBase_3</zorder>
   <zorder>Separador_2</zorder>
   <zorder>Ambiente</zorder>
@@ -430,6 +447,7 @@
   <tabstop>lineEditUser</tabstop>
   <tabstop>lineEditPass</tabstop>
   <tabstop>authUser</tabstop>
+  <tabstop>authUserOidc</tabstop>
   <tabstop>listApp</tabstop>
   <tabstop>cbox_recargar</tabstop>
   <tabstop>cbox_OSM</tabstop>

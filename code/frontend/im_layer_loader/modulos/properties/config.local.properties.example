@@ -16,8 +16,13 @@ urlCapas=http://localhost:8082/api/plugineta/rest/public/replaceAppName/layers/
 urlubicacionesRestWEB=https://api.montevideo.gub.uy/ubicacionesRest/
 
 [Geoserver]
-# Parametros WFS para consultas de features
-urlComplementoWFS=/wfs?service=WFS&version=auto&request=GetFeature&restrictToRequestBBOX=1&format=application/json
+# Parametros WFS para consultas de features. "version" NO va aca con el valor literal "auto" -
+# GeoServer no lo entiende como "negociar la version", lo intenta parsear como numero de version
+# real y tira VersionNegotiationFailed (bug real, confirmado en vivo 2026-12-13 - esto rompe
+# GetCapabilities y hacia que ningun usuario, ni siquiera admin, pudiera cargar capas). La version
+# real la fuerza aparte el codigo (QgsDataSourceUri "version", ver cargaCapasProyecto.py) para el
+# workaround del bug de orden de ejes en WFS-T - no se necesita (ni debe) repetir aca.
+urlComplementoWFS=/wfs?service=WFS&request=GetFeature&restrictToRequestBBOX=1&format=application/json
 
 # URL base del GeoServer local
 urlApi=http://localhost:8080/geoserver
@@ -61,3 +66,19 @@ urlCapaGoogleSat=crs=EPSG:4326&format=image/png&type=xyz&url=https://mt1.google.
 # S = Muestra cartel indicando que es ambiente de desarrollo/test
 # N = No muestra el cartel (usar en produccion)
 avisoTest=S
+
+# SSO (OIDC) - OPCIONAL: si esta seccion no esta presente, el boton de login SSO no aparece y el
+# plugin funciona solo con el formulario LDAP de siempre (ConfigProperties.getOidcConfig devuelve
+# None). Completar solo en los ambientes donde el GeoServer de destino tenga el perfil OIDC activo
+# (jdbc_role_service + filtro oidc-bearer - ver docs/plan-oidc-bearer-geoserver.md). Las claves son
+# genericas a proposito: no hardcodear el nombre de un IdP concreto (Keycloak/AD FS) en el config.
+#[Oidc]
+#clientId=<client id publico dado de alta en el IdP para este plugin>
+#authorizationUrl=<endpoint de autorizacion del IdP>
+#tokenUrl=<endpoint de token del IdP>
+#refreshTokenUrl=<igual a tokenUrl en la gran mayoria de los IdP - mismo endpoint, el grant_type cambia>
+#userinfoUrl=<endpoint userinfo del IdP>
+#scope=openid profile email
+#redirectHost=localhost
+#redirectPort=7070
+#usernameClaim=preferred_username

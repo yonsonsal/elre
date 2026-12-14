@@ -1,8 +1,7 @@
 <security>
-  <roleServiceName>ldap-roles</roleServiceName>
+  <roleServiceName>jdbc_role_service</roleServiceName>
   <authProviderNames>
     <string>default</string>
-    <string>ldap</string>
   </authProviderNames>
   <configPasswordEncrypterName>strongPbePasswordEncoder</configPasswordEncrypterName>
   <encryptingUrlParams>false</encryptingUrlParams>
@@ -10,6 +9,7 @@
     <filters name="web" class="org.geoserver.security.HtmlLoginFilterChain" interceptorName="interceptor" exceptionTranslationName="exception" path="/web/**,/gwc/rest/web/**,/" disabled="false" allowSessionCreation="true" ssl="false" matchHTTPMethod="false">
       <filter>rememberme</filter>
       <filter>form</filter>
+      <filter>oidc-login</filter>
       <filter>anonymous</filter>
     </filters>
     <filters name="webLogin" class="org.geoserver.security.ConstantFilterChain" path="/j_spring_security_check,/j_spring_security_check/" disabled="false" allowSessionCreation="true" ssl="false" matchHTTPMethod="false">
@@ -20,13 +20,16 @@
     </filters>
     <filters name="rest" class="org.geoserver.security.ServiceLoginFilterChain" interceptorName="restInterceptor" exceptionTranslationName="exception" path="/rest.*,/rest/**" disabled="false" allowSessionCreation="false" ssl="false" matchHTTPMethod="false">
       <filter>basic</filter>
+      <filter>oidc-bearer</filter>
       <filter>anonymous</filter>
     </filters>
     <filters name="gwc" class="org.geoserver.security.ServiceLoginFilterChain" interceptorName="restInterceptor" exceptionTranslationName="exception" path="/gwc/rest.*,/gwc/rest/**" disabled="false" allowSessionCreation="false" ssl="false" matchHTTPMethod="false">
       <filter>basic</filter>
+      <filter>oidc-bearer</filter>
     </filters>
     <filters name="default" class="org.geoserver.security.ServiceLoginFilterChain" interceptorName="interceptor" exceptionTranslationName="exception" path="/**" disabled="false" allowSessionCreation="false" ssl="false" matchHTTPMethod="false">
       <filter>basic</filter>
+      <filter>oidc-bearer</filter>
       <filter>anonymous</filter>
     </filters>
   </filterChain>

@@ -3,11 +3,84 @@ from PyQt5.QtWidgets import QMessageBox
 from requests.auth import HTTPBasicAuth
 import json
 from PyQt5.QtWidgets import QMessageBox
+from qgis.core import QgsBlockingNetworkRequest
+from qgis.PyQt.QtCore import QUrl
+from qgis.PyQt.QtNetwork import QNetworkRequest
 from ..utilidades.logger import SafePluginLogger
 
 logger = SafePluginLogger.init_logger()
 
+
+class CredencialOidc:
+	"""Reemplaza a la password de LDAP cuando el modo de login activo es OIDC - en vez de una
+	contrasena real, envuelve el id de la QgsAuthMethodConfig tipo OAuth2 ya creada (ver
+	FuncionesAutenticacion.cargarAutenticacionOAuth2). Los metodos "...Auth..." de ServiciosRest
+	revisan si "password" es una instancia de esta clase para usar Bearer en vez de Basic - asi
+	ninguna de las funciones intermedias (GeoserverApi, ServiciosCapas, FuncionesMapa, ...)
+	necesita saber que modo de login esta activo, solo siguen pasando (usuario, password) como
+	siempre."""
+	def __init__(self, authcfg):
+		self.authcfg = authcfg
+
+
 class ServiciosRest :
+
+	@staticmethod
+	def _requestBearer(urlServicio, authcfg, accept, metodo="GET", body=None):
+		"""Pedido autenticado via la QgsAuthMethodConfig indicada (tipicamente tipo OAuth2) usando
+		el motor de red propio de QGIS - es el unico que entiende esa config (la libreria
+		"requests" no tiene forma de usarla). Sincrono (QgsBlockingNetworkRequest): si hace falta
+		el login interactivo (navegador), QGIS lo maneja solo y esta llamada espera a que termine.
+		Devuelve el QgsNetworkReplyContent, o None si fallo."""
+		request = QNetworkRequest(QUrl(urlServicio))
+		request.setRawHeader(b"Accept", accept.encode("utf-8"))
+		blocking = QgsBlockingNetworkRequest()
+		blocking.setAuthCfg(authcfg)
+		if metodo == "POST":
+			request.setHeader(QNetworkRequest.ContentTypeHeader, "application/json")
+			err = blocking.post(request, body if body is not None else b"")
+		else:
+			err = blocking.get(request)
+		if err != QgsBlockingNetworkRequest.ErrorCode.NoError:
+			logger.error(
+				f'Error en pedido Bearer (authcfg={authcfg}): {blocking.errorMessage()}. '
+				f'url: {urlServicio}')
+			return None
+		return blocking.reply()
+
+	@staticmethod
+	def invocarRestGetBearer(urlServicio, authcfg):
+		try:
+			reply = ServiciosRest._requestBearer(urlServicio, authcfg, 'application/json')
+			if reply is None:
+				return None
+			return json.loads(bytes(reply.content()).decode('utf-8'))
+		except Exception as error:
+			logger.error(f'Error en la red. En "invocarRestGetBearer" en ServiciosRest: {type(error).__name__} : {error}. urlServicio: {urlServicio}')
+			return None
+
+	@staticmethod
+	def invocarRestGetAuthSldBearer(urlServicio, authcfg):
+		try:
+			reply = ServiciosRest._requestBearer(urlServicio, authcfg, 'application/vnd.ogc.sld+xml')
+			if reply is None:
+				return None
+			return bytes(reply.content())
+		except Exception as error:
+			logger.error(f'Error en la red. En "invocarRestGetAuthSldBearer" en ServiciosRest: {type(error).__name__} : {error}. urlServicio: {urlServicio}')
+			return None
+
+	@staticmethod
+	def invocarRestPostAuthBearer(urlServicio, data, authcfg):
+		try:
+			body = json.dumps(data).encode('utf-8')
+			reply = ServiciosRest._requestBearer(urlServicio, authcfg, 'application/json', metodo="POST", body=body)
+			if reply is None:
+				return None
+			return json.loads(bytes(reply.content()).decode('utf-8'))
+		except Exception as error:
+			logger.error(f'Error en la red. En "invocarRestPostAuthBearer" en ServiciosRest: {type(error).__name__} : {error}. urlServicio: {urlServicio}')
+			return None
 
 	@staticmethod
 	def invocarRestGet(urlServicio):
@@ -49,6 +122,8 @@ class ServiciosRest :
 
 	@staticmethod
 	def invocarRestGetAuth(urlServicio, usuario, password):
+		if isinstance(password, CredencialOidc):
+			return ServiciosRest.invocarRestGetBearer(urlServicio, password.authcfg)
 		try:
 			headers = {'Accept': 'application/json'}
 			auth=HTTPBasicAuth(usuario, password)
@@ -60,6 +135,8 @@ class ServiciosRest :
 
 	@staticmethod
 	def invocarRestGetAuthSld(urlServicio, usuario, password):
+		if isinstance(password, CredencialOidc):
+			return ServiciosRest.invocarRestGetAuthSldBearer(urlServicio, password.authcfg)
 		try:
 			headers = {'Accept': 'application/vnd.ogc.sld+xml'}
 			auth=HTTPBasicAuth(usuario, password)
@@ -81,6 +158,8 @@ class ServiciosRest :
 
 	@staticmethod
 	def invocarRestPostAuth(urlServicio, data, usuario, password):
+		if isinstance(password, CredencialOidc):
+			return ServiciosRest.invocarRestPostAuthBearer(urlServicio, data, password.authcfg)
 		try:
 			headers = {'Accept': 'application/json'}
 			auth = HTTPBasicAuth(usuario, password)
