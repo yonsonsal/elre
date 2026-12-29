@@ -6,7 +6,7 @@
 name=Open Plugineta
 qgisMinimumVersion=3.0
 description=Plugin para cargar y gestionar capas geoespaciales
-version=0.71
+version=0.75
 author=Open Plugineta
 email=
 ambiente=local

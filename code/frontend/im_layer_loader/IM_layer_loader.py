@@ -359,9 +359,14 @@ class IMLayerLoader:
         username = FuncionesAutenticacion.obtenerUsernameOidc(
             oidcConfig["userinfoUrl"], oidcConfig["usernameClaim"])
         if not username:
+            # Revertir a "ldap": si no, modoActivo queda en "oidc" aunque el login haya fallado,
+            # y el chequeo de la linea 494 (mas abajo) no vuelve a leer self.userLogin de los
+            # campos de texto - crashea con AttributeError al no existir todavia ese atributo.
+            FuncionesAutenticacion.modoActivo = "ldap"
             QtWidgets.QMessageBox.warning(
                 None, "Error de autenticación",
-                "No se pudo completar el inicio de sesión único (SSO).")
+                "No se pudo completar el inicio de sesión único (SSO). Probá \"Volver a "
+                "Autenticar\" o cerrá sesión en el navegador y reintentá.")
             return
 
         urlGeoserver = ConfigProperties.getPropery("Geoserver", "urlApi")
@@ -404,7 +409,7 @@ class IMLayerLoader:
         # SSO (con su token guardado, "persistToken": true) seguia viva, asi que un login nuevo
         # reusaba el token anterior en vez de pedir login real. Esto fuerza login real siempre,
         # incluso si no se venia de una sesion SSO (la funcion no hace nada si no existe).
-        FuncionesAutenticacion.cerrarSesionOidc()
+        FuncionesAutenticacion.cerrarSesionOidc(ConfigProperties.getOidcConfig())
         self.dlg.findChild(QLineEdit, "lineEditUser").setText("")
         self.dlg.findChild(QLineEdit, "lineEditPass").setText("")
         self.dlg.findChild(QListWidget, "listApp").clear()
@@ -475,6 +480,10 @@ class IMLayerLoader:
         self.dlg.findChild(QToolButton, "authUserOidc").setVisible(ConfigProperties.getOidcConfig() is not None)
         self.dlg.findChild(QToolButton, "authUserAgain").setVisible(False)
         FuncionesAutenticacion.modoActivo = "ldap"
+        # Reset explicito: si un intento de SSO falla a mitad de dialogo, self.userLogin puede
+        # no existir todavia - sin este default, acceder a el mas abajo crashea con AttributeError.
+        self.userLogin = ""
+        self.passLogin = ""
 
         # show the dialog
         self.dlg.show()

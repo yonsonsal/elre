@@ -1,6 +1,8 @@
 from qgis.core import QgsVectorLayer, QgsRasterLayer
 from qgis.core import QgsProject
 from qgis.core import QgsDataSourceUri
+from qgis.core import QgsNetworkAccessManager
+from qgis.PyQt.QtNetwork import QNetworkRequest
 
 from .aplicaciones.aplicaciones import Aplicaciones
 from .seguridad.funcionesAutenticacion import FuncionesAutenticacion
@@ -10,6 +12,47 @@ from .servicios.serviciosRest import CredencialOidc
 from .utilidades.funcionesExportacion import FuncionesExportacion
 from .utilidades.funcionesMapa import FuncionesMapa
 from .properties.configProperties import ConfigProperties
+from .utilidades.logger import SafePluginLogger
+
+logger = SafePluginLogger.init_logger()
+
+
+class _DiagNetworkLogger:
+    """Engancha las señales de bajo nivel de QgsNetworkAccessManager (las mismas que alimentan el
+    panel "Herramientas de depuración/desarrollo" de QGIS) para ver el pedido HTTP REAL que termina
+    saliendo - incluyendo si lleva header Authorization - sin depender de que nuestro propio codigo
+    lo haya logueado bien. Nunca loguea el valor del token, solo si esta presente o no. Diagnostico
+    temporal (29/12/2026) para el bug "no se pudo encontrar el typename en las capacidades" que
+    afecta a cualquier usuario via OIDC - ver docs/plan-oidc-bearer-geoserver.md."""
+
+    def __init__(self):
+        self._nam = QgsNetworkAccessManager.instance()
+        self._nam.requestAboutToBeCreated.connect(self._onRequest)
+        self._nam.finished.connect(self._onFinished)
+
+    def _onRequest(self, operation, request, data=None):
+        try:
+            tieneAuth = request.hasRawHeader(b"Authorization")
+            logger.info(
+                f"[diag-net] -> op={operation} url={request.url().toString()} "
+                f"Authorization={'SI' if tieneAuth else 'NO'}")
+        except Exception as e:
+            logger.info(f"[diag-net] error leyendo request: {type(e).__name__}: {e}")
+
+    def _onFinished(self, reply):
+        try:
+            status = reply.attribute(QNetworkRequest.HttpStatusCodeAttribute)
+            logger.info(
+                f"[diag-net] <- status={status} url={reply.request().url().toString()}")
+        except Exception as e:
+            logger.info(f"[diag-net] error leyendo reply: {type(e).__name__}: {e}")
+
+    def desconectar(self):
+        try:
+            self._nam.requestAboutToBeCreated.disconnect(self._onRequest)
+            self._nam.finished.disconnect(self._onFinished)
+        except Exception:
+            pass
 
 
 class CargaCapasProyecto :
@@ -100,11 +143,24 @@ class CargaCapasProyecto :
                         # nunca con "userLogin" (que paso a ser el preferred_username, no un id de
                         # config de autenticacion).
                         if isinstance(passLogin, CredencialOidc):
-                            dsu.setAuthConfigId(passLogin.authcfg)
+                            authcfgUsado = passLogin.authcfg
                         else:
-                            dsu.setAuthConfigId(userLogin)
+                            authcfgUsado = userLogin
+                        dsu.setAuthConfigId(authcfgUsado)
+                        logger.info(
+                            f"[diag-carga-capas] PRE creando capa WFS '{capa}' - usuario={userLogin} "
+                            f"authcfg={authcfgUsado} wfs_url={wfs_url}")
                         # creo la capa
                         layerToLoad = QgsVectorLayer(dsu.uri(), capa, "WFS")
+                        if not layerToLoad.isValid():
+                            dp = layerToLoad.dataProvider()
+                            logger.info(
+                                f"[diag-carga-capas] POST capa WFS '{capa}' - isValid=False "
+                                f"error_layer='{layerToLoad.error().message()}' "
+                                f"error_provider='{dp.error().message() if dp else 'sin provider'}' "
+                                f"provider_valid={dp.isValid() if dp else 'N/A'}")
+                        else:
+                            logger.info(f"[diag-carga-capas] POST capa WFS '{capa}' - isValid=True")
                     else:
                         uri_config = {
                             "crs": "EPSG:"+epsgCapa,
@@ -117,11 +173,18 @@ class CargaCapasProyecto :
                         for key, val in uri_config.items():
                             uri.setParam(key, val)
                         if isinstance(passLogin, CredencialOidc):
-                            uri.setAuthConfigId(passLogin.authcfg)
+                            authcfgUsado = passLogin.authcfg
                         else:
-                            uri.setAuthConfigId(userLogin)
+                            authcfgUsado = userLogin
+                        uri.setAuthConfigId(authcfgUsado)
 
+                        logger.info(
+                            f"[diag-carga-capas] PRE creando capa WMS '{capa}' - usuario={userLogin} "
+                            f"authcfg={authcfgUsado}")
                         layerToLoad = QgsRasterLayer(str(uri.encodedUri(), "utf-8"), capa, "wms")
+                        logger.info(
+                            f"[diag-carga-capas] POST capa WMS '{capa}' - isValid={layerToLoad.isValid()} "
+                            f"error={layerToLoad.error().message() if not layerToLoad.isValid() else ''}")
                         
                     # si la capa es valida la cargo
                     if layerToLoad.isValid():
@@ -181,9 +244,13 @@ class CargaCapasProyecto :
     def cargaCapasProyecto(workSpacesSelected, userLogin, passLogin, cargaCapaBaseDict, sobreEscribirCapas):
         retorno=""
         cargaCapas = CargaCapasProyecto()
-        for item in workSpacesSelected:
-            workspace = item.text().lower()
-            retorno += cargaCapas.__cargarCapasWorkspace(workspace, userLogin, passLogin, sobreEscribirCapas)
-        
+        diagNet = _DiagNetworkLogger()
+        try:
+            for item in workSpacesSelected:
+                workspace = item.text().lower()
+                retorno += cargaCapas.__cargarCapasWorkspace(workspace, userLogin, passLogin, sobreEscribirCapas)
+        finally:
+            diagNet.desconectar()
+
         cargaCapas.__cargarCapasBase(cargaCapaBaseDict)
         return retorno

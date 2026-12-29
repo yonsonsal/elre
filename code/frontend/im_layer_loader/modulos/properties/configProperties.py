@@ -101,6 +101,7 @@ class ConfigProperties:
 			"tokenUrl": prop.get("Oidc", "tokenUrl"),
 			"refreshTokenUrl": prop.get("Oidc", "refreshTokenUrl"),
 			"userinfoUrl": prop.get("Oidc", "userinfoUrl"),
+			"logoutUrl": prop.get("Oidc", "logoutUrl", fallback=None),
 			"scope": prop.get("Oidc", "scope"),
 			"redirectHost": prop.get("Oidc", "redirectHost"),
 			"redirectPort": prop.get("Oidc", "redirectPort"),

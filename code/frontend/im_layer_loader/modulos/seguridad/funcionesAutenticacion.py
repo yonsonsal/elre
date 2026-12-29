@@ -1,6 +1,9 @@
 import json
+from urllib.parse import urlencode
 
 from qgis.core import QgsApplication, QgsAuthMethodConfig
+from qgis.PyQt.QtCore import QUrl
+from qgis.PyQt.QtGui import QDesktopServices
 
 from ..servicios.serviciosRest import ServiciosRest
 from ..utilidades.logger import SafePluginLogger
@@ -100,15 +103,37 @@ class FuncionesAutenticacion:
         return authcfg
 
     @staticmethod
-    def cerrarSesionOidc():
-        """Borra la QgsAuthMethodConfig de SSO (si existe) - sin esto, "persistToken": true hace
-        que QGIS reutilice el token guardado indefinidamente, sin volver a pedir login nunca mas,
-        incluso para un usuario distinto. Se llama al "Volver a Autenticar" del dialogo, asi
-        cambiar de usuario (o simplemente cerrar sesion) siempre fuerza un login real nuevo -
-        cargarAutenticacionOAuth2 la vuelve a crear de cero la proxima vez que haga falta."""
+    def cerrarSesionOidc(oidcConfig=None):
+        """Cierre de sesion SSO real - son 3 pasos, no uno solo (confirmado en vivo 2026-12-23,
+        ver docs/plan-ux-identidad-login-qgis.md):
+
+        1. am.clearCachedConfig(authcfg): el metodo OAuth2 de QGIS mantiene su PROPIO cache en
+           memoria del token obtenido ("OAuth2Bundle" en el codigo fuente de QGIS), separado de la
+           QgsAuthMethodConfig persistida y indexado por el MISMO id de config. Como siempre usamos
+           el id fijo OIDC_AUTHCFG_ID, borrar y recrear la config (paso 2) nunca tocaba ese cache -
+           el token viejo sobrevivia indefinidamente. Sin este paso, nada de lo demas alcanza.
+        2. am.removeAuthenticationConfig(authcfg): borra la config persistida (lo que ya haciamos).
+        3. Logout del lado de Keycloak (abre el navegador brevemente): sin esto, aunque QGIS este
+           impecable, Keycloak sigue teniendo una sesion SSO activa en el navegador y el PROXIMO
+           login interactivo re-loguea solo, sin pedir usuario/contraseña, al mismo usuario de
+           antes. confirmado que el endpoint de logout de Keycloak funciona solo con client_id
+           (sin id_token_hint - QGIS no expone el id_token obtenido via configMap(), se confirmo
+           vacio en vivo) - no hace falta ninguna credencial de admin para este paso, es el
+           mecanismo estandar de OIDC (RP-Initiated Logout).
+        """
         am = QgsApplication.authManager()
-        if FuncionesAutenticacion.OIDC_AUTHCFG_ID in am.availableAuthMethodConfigs():
-            am.removeAuthenticationConfig(FuncionesAutenticacion.OIDC_AUTHCFG_ID)
+        authcfg = FuncionesAutenticacion.OIDC_AUTHCFG_ID
+        am.clearCachedConfig(authcfg)
+        if authcfg in am.availableAuthMethodConfigs():
+            am.removeAuthenticationConfig(authcfg)
+
+        if oidcConfig and oidcConfig.get("logoutUrl"):
+            params = {
+                "client_id": oidcConfig["clientId"],
+                "post_logout_redirect_uri": "http://{}:{}/".format(
+                    oidcConfig["redirectHost"], oidcConfig["redirectPort"]),
+            }
+            QDesktopServices.openUrl(QUrl(oidcConfig["logoutUrl"] + "?" + urlencode(params)))
 
     @staticmethod
     def obtenerUsernameOidc(userinfoUrl, usernameClaim):

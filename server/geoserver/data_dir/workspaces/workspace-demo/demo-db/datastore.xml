@@ -16,6 +16,13 @@
     <entry key="dbtype">postgis</entry>
     <entry key="namespace">http://workspace-demo</entry>
     <entry key="user">gis_user</entry>
+    <!-- H1-Audit1: GSUSER (principal resuelto por cualquier filtro de auth - LDAP, OIDC/Bearer)
+         se "presenta" a la conexion de este store al tomarla del pool; el trigger de auditoria lee
+         current_setting('app.gsuser') en vez de current_user (que siempre seria 'gis_user', el
+         usuario tecnico del pool). Obligatorio limpiar al cerrar la conexion o una reutilizada
+         arrastra el usuario del pedido anterior. Ver docs/auditoria/auditoria-wfst-adfs-plugineta.md -->
+    <entry key="Session startup SQL">SELECT set_config('app.gsuser', '${GSUSER,anonimo}', false)</entry>
+    <entry key="Session close-up SQL">SELECT set_config('app.gsuser', '', false)</entry>
   </connectionParameters>
   <__default>false</__default>
   <dateCreated>2026-01-10 20:59:11.667 UTC</dateCreated>

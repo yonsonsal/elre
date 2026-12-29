@@ -22,7 +22,16 @@ urlubicacionesRestWEB=https://api.montevideo.gub.uy/ubicacionesRest/
 # GetCapabilities y hacia que ningun usuario, ni siquiera admin, pudiera cargar capas). La version
 # real la fuerza aparte el codigo (QgsDataSourceUri "version", ver cargaCapasProyecto.py) para el
 # workaround del bug de orden de ejes en WFS-T - no se necesita (ni debe) repetir aca.
-urlComplementoWFS=/wfs?service=WFS&request=GetFeature&restrictToRequestBBOX=1&format=application/json
+#
+# "service"/"request"/"format" tampoco van aca pegados al "url" base (bug real, confirmado en vivo
+# 2026-12-29 - afectaba a CUALQUIER usuario, incluso admin): el proveedor WFS de QGIS arma esos
+# valores solo cuando "url" viene pelado (comparado contra una conexion WFS nativa de QGIS, sin
+# codigo propio, que sí cargaba bien las capas) - con "request=GetFeature" fijo pegado en el string
+# de "url", algun paso interno del proveedor (probablemente la validacion de typename contra
+# capacidades) se confunde y termina en "no se pudo encontrar el typename en las capacidades"
+# aunque el GetCapabilities devuelto por el servidor sea correcto. Dejar "url" con el minimo
+# indispensable (restrictToRequestBBOX) - el resto (service/request/version) lo arma QGIS solo.
+urlComplementoWFS=/wfs?restrictToRequestBBOX=1
 
 # URL base del GeoServer local
 urlApi=http://localhost:8080/geoserver
@@ -82,3 +91,4 @@ avisoTest=S
 #redirectHost=localhost
 #redirectPort=7070
 #usernameClaim=preferred_username
+#logoutUrl=<endpoint end_session del IdP - mismo hostname que authorizationUrl, lo abre el navegador>
