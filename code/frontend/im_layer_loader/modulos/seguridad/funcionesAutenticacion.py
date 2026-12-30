@@ -57,6 +57,15 @@ class FuncionesAutenticacion:
         am = QgsApplication.authManager()
         authcfg = FuncionesAutenticacion.OIDC_AUTHCFG_ID
         yaExistia = authcfg in am.availableAuthMethodConfigs()
+        logger.info(f"[diag-authcfg] cargarAutenticacionOAuth2 - yaExistia={yaExistia}")
+
+        # Defensivo (29/12/2026, para descartar una hipotesis concreta): borrar el authcfg a mano
+        # desde Opciones de QGIS llama a removeAuthenticationConfig(), pero NO a
+        # clearCachedConfig() - el unico paso que de verdad limpia el cache en memoria del token
+        # ("OAuth2Bundle", ver cerrarSesionOidc). Si el usuario borro la config manualmente (no via
+        # "Volver a Autenticar"), un token viejo podria seguir cacheado en memoria bajo el mismo id
+        # fijo. Llamarlo aca, siempre, no tiene costo si no hay nada cacheado.
+        am.clearCachedConfig(authcfg)
 
         cfg = QgsAuthMethodConfig()
         if yaExistia:
@@ -136,13 +145,32 @@ class FuncionesAutenticacion:
             QDesktopServices.openUrl(QUrl(oidcConfig["logoutUrl"] + "?" + urlencode(params)))
 
     @staticmethod
+    def logEstadoAuthcfg(etiqueta):
+        """Loguea el contenido REAL (no supuesto) de la QgsAuthMethodConfig del authcfg fijo -
+        pedido explicito (29/12/2026) para comparar objetivamente el objeto en un intento que
+        falla vs uno que funciona, en vez de asumir que es "solo config estatica sin tokens"."""
+        am = QgsApplication.authManager()
+        authcfg = FuncionesAutenticacion.OIDC_AUTHCFG_ID
+        existe = authcfg in am.availableAuthMethodConfigs()
+        if not existe:
+            logger.info(f"[diag-authcfg] {etiqueta} - '{authcfg}' no existe en availableAuthMethodConfigs()")
+            return
+        cfg = QgsAuthMethodConfig()
+        am.loadAuthenticationConfig(authcfg, cfg, True)
+        logger.info(
+            f"[diag-authcfg] {etiqueta} - id={cfg.id()} name={cfg.name()} method={cfg.method()} "
+            f"isValid={cfg.isValid()} configMap={dict(cfg.configMap())}")
+
+    @staticmethod
     def obtenerUsernameOidc(userinfoUrl, usernameClaim):
         """Pide el endpoint userinfo del IdP (Keycloak hoy, AD FS real en la variante Windows
         nativo) usando la config OAuth2 de arriba - si todavia no hay un token valido, esto es lo
         que dispara el login interactivo (navegador), QGIS lo maneja solo y esta llamada espera a
         que termine. Devuelve el username real (claim configurable, default preferred_username) -
         se usa como "userLogin" de ahi en mas, igual que el username de LDAP. None si fallo."""
+        FuncionesAutenticacion.logEstadoAuthcfg("antes de obtenerUsernameOidc")
         info = ServiciosRest.invocarRestGetBearer(userinfoUrl, FuncionesAutenticacion.OIDC_AUTHCFG_ID)
+        FuncionesAutenticacion.logEstadoAuthcfg("despues de obtenerUsernameOidc")
         if info is None:
             return None
         return info.get(usernameClaim)

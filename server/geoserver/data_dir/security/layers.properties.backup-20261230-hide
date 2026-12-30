@@ -1,0 +1,10 @@
+#Sat Sep 05 16:39:18 UTC 2026
+mode=HIDE
+workspace-demo.*.w=ROLE_GIS_EDITORS,demo_w
+workspace-demo-4326.*.w=ROLE_GIS_EDITORS,demo_w
+workspace-demo-4326.*.r=ROLE_GIS_VIEWERS,demo_r
+*.*.w=GROUP_ADMIN,ADMIN,ROLE_GIS_ADMINS
+*.*.r=*
+workspace-demo.*.r=ROLE_GIS_VIEWERS,demo_r
+workspace-demo.*.a=demo_a
+workspace-demo-4326.*.a=demo_a

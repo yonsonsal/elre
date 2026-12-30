@@ -3,12 +3,13 @@ from qgis.core import QgsProject
 from qgis.core import QgsDataSourceUri
 from qgis.core import QgsNetworkAccessManager
 from qgis.PyQt.QtNetwork import QNetworkRequest
+import time
 
 from .aplicaciones.aplicaciones import Aplicaciones
 from .seguridad.funcionesAutenticacion import FuncionesAutenticacion
 from .servicios.geoserverApi import GeoserverApi
 from .servicios.serviciosCapas import ServiciosCapas
-from .servicios.serviciosRest import CredencialOidc
+from .servicios.serviciosRest import CredencialOidc, ServiciosRest
 from .utilidades.funcionesExportacion import FuncionesExportacion
 from .utilidades.funcionesMapa import FuncionesMapa
 from .properties.configProperties import ConfigProperties
@@ -79,7 +80,26 @@ class CargaCapasProyecto :
                 vieneMetadataWorkspace = False
             if vieneMetadataWorkspace:
                 cargoAlgunaCapa=False
-                
+
+                if isinstance(passLogin, CredencialOidc):
+                    # Calentar el token ANTES de tocar el proveedor WFS nativo: QgsBlockingNetworkRequest
+                    # (via _requestBearer, mismo mecanismo que ya usamos para getLayersFromWorkspace/
+                    # atributocapaformat) bloquea de verdad hasta que el handshake OAuth2 completo
+                    # (incluido un refresh si hace falta) termine - no es un reintento a ciegas, es
+                    # forzar que el cache de QgsAuthManager tenga un token valido antes de que el
+                    # proveedor WFS (que lo resuelve en su propio hilo) lo necesite. Confirmado en vivo
+                    # 2026-12-29: sin esto, los primeros intentos tras un login fallan con "no se pudo
+                    # encontrar el typename en las capacidades" sin ni siquiera llegar a pedir nada por
+                    # red - ver docs/plan-oidc-bearer-geoserver.md.
+                    FuncionesAutenticacion.logEstadoAuthcfg("antes del calentamiento en cargaCapasProyecto")
+                    inicioCalentamiento = time.perf_counter()
+                    ServiciosRest._requestBearer(
+                        urlGeoserver + "/wfs?service=WFS&request=GetCapabilities",
+                        passLogin.authcfg, "application/xml")
+                    logger.info(
+                        f"[diag-tiempo] calentamiento de token tardo "
+                        f"{time.perf_counter() - inicioCalentamiento:.2f}s")
+
                 #ACA AGREGAMOS LA PARTE PARA ARMAR EL GRUPO POR WS
                 root = QgsProject.instance().layerTreeRoot()
                 if not FuncionesMapa.existeGrupo(aplicacion):
@@ -150,6 +170,8 @@ class CargaCapasProyecto :
                         logger.info(
                             f"[diag-carga-capas] PRE creando capa WFS '{capa}' - usuario={userLogin} "
                             f"authcfg={authcfgUsado} wfs_url={wfs_url}")
+                        if isinstance(passLogin, CredencialOidc):
+                            FuncionesAutenticacion.logEstadoAuthcfg(f"justo antes de QgsVectorLayer '{capa}'")
                         # creo la capa
                         layerToLoad = QgsVectorLayer(dsu.uri(), capa, "WFS")
                         if not layerToLoad.isValid():
@@ -188,6 +210,8 @@ class CargaCapasProyecto :
                         
                     # si la capa es valida la cargo
                     if layerToLoad.isValid():
+                        if isinstance(passLogin, CredencialOidc):
+                            FuncionesAutenticacion.logEstadoAuthcfg(f"EXITO cargando capa '{capa}'")
                         if sobreEscribirCapas:
                             FuncionesMapa.eliminaCapaProyecto(capa)
                         if not FuncionesMapa.existeCapaProyecto(capa):
@@ -212,6 +236,8 @@ class CargaCapasProyecto :
 
                     # si la capa no es valida para el usuario anoto el mensaje
                     else:
+                        if isinstance(passLogin, CredencialOidc):
+                            FuncionesAutenticacion.logEstadoAuthcfg(f"FALLO cargando capa '{capa}'")
                         retorno += "\n"+"El usuario " + userLogin + " no puede cargar la capa " + capa
                 # si cargue alguna capa, borro el mensaje que venia guardando para no interrumpir el proceso
                 if cargoAlgunaCapa:

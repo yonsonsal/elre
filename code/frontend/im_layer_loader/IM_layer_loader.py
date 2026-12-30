@@ -22,6 +22,7 @@
  ***************************************************************************/
 """
 import shutil
+import time
 
 from PyQt5.QtCore import Qt, QTimer
 from qgis.PyQt.QtCore import QSettings, QTranslator, QCoreApplication
@@ -356,8 +357,14 @@ class IMLayerLoader:
             return
 
         authcfg = FuncionesAutenticacion.cargarAutenticacionOAuth2(oidcConfig)
+        # Medicion de tiempo (29/12/2026): para confirmar si la demora del primer login es el
+        # costo real del handshake OAuth2 (navegador + Keycloak + intercambio de token) o algo
+        # nuestro - no hay ningun sleep/wait propio en el codigo (confirmado por grep), asi que
+        # todo este tiempo es espera de red/IO real dentro de obtenerUsernameOidc.
+        inicioLogin = time.perf_counter()
         username = FuncionesAutenticacion.obtenerUsernameOidc(
             oidcConfig["userinfoUrl"], oidcConfig["usernameClaim"])
+        logger.info(f"[diag-tiempo] obtenerUsernameOidc tardo {time.perf_counter() - inicioLogin:.2f}s")
         if not username:
             # Revertir a "ldap": si no, modoActivo queda en "oidc" aunque el login haya fallado,
             # y el chequeo de la linea 494 (mas abajo) no vuelve a leer self.userLogin de los
