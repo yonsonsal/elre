@@ -1,4 +1,5 @@
 import json
+import os
 import time
 
 from qgis.core import QgsApplication, QgsAuthMethodConfig, QgsNetworkAccessManager
@@ -8,6 +9,7 @@ from qgis.PyQt.QtWidgets import QMessageBox, QApplication
 
 from ..servicios.serviciosRest import ServiciosRest
 from ..utilidades.logger import SafePluginLogger
+from ..utilidades.jwtUtils import extraerSid
 
 logger = SafePluginLogger.init_logger()
 
@@ -21,6 +23,91 @@ class FuncionesAutenticacion:
     # ServiciosCapas._obtenerPassword para decidir si arma una CredencialOidc o busca una
     # password real. "ldap" por default: mismo comportamiento que siempre si nunca se usa SSO.
     modoActivo = "ldap"
+
+    # Instrumentacion del sid (01/01/2027, ver investigacion-pkce-authcode-flow-qgis.md seccion 5).
+    # None hasta el primer pedido autenticado de la sesion. Lo actualiza _onRequestParaSid, abajo.
+    ultimoSidVisto = None
+    # Guard para no conectar la señal mas de una vez por proceso de QGIS (activarSeguimientoSid se
+    # llama desde cargarAutenticacionOAuth2, que corre en cada intento de login).
+    _seguimientoSidActivo = False
+
+    @staticmethod
+    def _onRequestParaSid(reply):
+        """Handler liviano (a diferencia de _DiagNetworkLogger en cargaCapasProyecto.py, que es
+        temporal y solo corre durante la carga de capas) - corre toda la sesion de QGIS, incluido
+        el login/logout, que es donde pasan los fallos que queremos instrumentar. Decodifica el
+        JWT del header Authorization (si hay) y guarda solo el claim "sid" - nunca el token
+        completo.
+
+        Probado en vivo (01/01/2027) con requestAboutToBeCreated primero: esa señal nunca traia el
+        header Authorization puesto, ni en pedidos que fallaban ni en los que funcionaban - se
+        cambio a requestCreated (se dispara mas tarde, ya con el QNetworkReply armado via
+        reply.request()), que si lo trae. Confirmado funcionando en vivo (3 ciclos logout/login
+        seguidos, sid nuevo cada vez) - bajado el volumen de log: ya no logueamos cada pedido sin
+        auth (era puro ruido, incluidas las tiles del mapa base), solo cuando se extrae un sid
+        real."""
+        try:
+            request = reply.request()
+            if request.hasRawHeader(b"Authorization"):
+                rawAuth = bytes(request.rawHeader(b"Authorization")).decode("utf-8", errors="ignore")
+                token = rawAuth[len("Bearer "):] if rawAuth.startswith("Bearer ") else rawAuth
+                sid = extraerSid(token)
+                if sid:
+                    logger.info(f"[diag-sid-hook] sid extraido: {sid}")
+                if sid:
+                    FuncionesAutenticacion.ultimoSidVisto = sid
+        except Exception as e:
+            logger.warning(f"[diag-sid-hook] excepcion en el handler: {type(e).__name__}: {e}")
+
+    @staticmethod
+    def _eliminarTokenCachePersistido(authcfg):
+        """Borra el archivo en disco donde QGIS persiste el token OAuth2 (porque nuestro config
+        usa "persistToken": true) - confirmado en vivo 01/01/2027 (ver
+        investigacion-pkce-authcode-flow-qgis.md) que este archivo SOBREVIVE a clearCachedConfig,
+        removeAuthenticationConfig y clearAccessCache: sin borrarlo, el proximo login revive el
+        token de la sesion ya cerrada (mismo sid confirmado con el archivo en disco en mano).
+        Ruta replicada de QgsAuthOAuth2Config::tokenCachePath en el source de QGIS (no expuesta a
+        Python) - "<qgisSettingsDirPath>/oauth2-cache/authcfg-<authcfg>.ini".
+
+        Nunca debe romper el flujo de logout si falla: puede no haber permisos de escritura sobre
+        ese directorio/archivo en instalaciones no estandar, y el resto del logout (limpiar config,
+        cache de Qt, abrir el navegador) tiene que seguir andando igual. authcfg es siempre nuestra
+        constante fija OIDC_AUTHCFG_ID, nunca input externo - igual se verifica que el path
+        resuelto quede dentro del directorio esperado antes de borrar nada, por las dudas."""
+        try:
+            base = QgsApplication.qgisSettingsDirPath()
+            cacheDir = os.path.realpath(os.path.join(base, "oauth2-cache"))
+            target = os.path.realpath(os.path.join(cacheDir, f"authcfg-{authcfg}.ini"))
+            if os.path.commonpath([cacheDir, target]) != cacheDir:
+                logger.warning(
+                    f"[diag-sid] path de cache de token fuera de lo esperado, no se borra: {target}")
+                return
+            if os.path.exists(target):
+                os.remove(target)
+                logger.info(f"[diag-sid] cache de token en disco borrado: {target}")
+            else:
+                logger.info(f"[diag-sid] cache de token en disco no existia, nada que borrar")
+        except PermissionError as e:
+            logger.warning(f"[diag-sid] sin permisos para borrar el cache de token en disco: {e}")
+        except Exception as e:
+            logger.warning(
+                f"[diag-sid] error inesperado al borrar cache de token en disco: "
+                f"{type(e).__name__}: {e}")
+
+    @staticmethod
+    def activarSeguimientoSid():
+        """Conecta _onRequestParaSid a QgsNetworkAccessManager una sola vez por proceso de QGIS.
+        Se llama desde cargarAutenticacionOAuth2 (idempotente via el guard) para no depender de
+        tocar IM_layer_loader.py - la instrumentacion queda autocontenida en este archivo."""
+        if FuncionesAutenticacion._seguimientoSidActivo:
+            return
+        try:
+            QgsNetworkAccessManager.instance().requestCreated.connect(
+                FuncionesAutenticacion._onRequestParaSid)
+            FuncionesAutenticacion._seguimientoSidActivo = True
+            logger.info("[diag-sid-hook] conectado a requestCreated")
+        except Exception as e:
+            logger.warning(f"[diag-sid-hook] fallo al conectar: {type(e).__name__}: {e}")
 
     @staticmethod
     def cargarAutenticacionBasic(username, password):
@@ -55,6 +142,7 @@ class FuncionesAutenticacion:
 
         Devuelve el id de la config (= OIDC_AUTHCFG_ID), para usar despues como authConfigId de
         las capas WFS/WMS."""
+        FuncionesAutenticacion.activarSeguimientoSid()
         am = QgsApplication.authManager()
         authcfg = FuncionesAutenticacion.OIDC_AUTHCFG_ID
         yaExistia = authcfg in am.availableAuthMethodConfigs()
@@ -170,12 +258,16 @@ class FuncionesAutenticacion:
            autenticacion de conexion") lo arreglaba al toque. Se automatiza aca para no depender de
            que el usuario vaya a buscarlo a mano.
         """
+        logger.info(
+            f"[diag-sid] cerrando sesion - ultimo sid visto antes de limpiar: "
+            f"{FuncionesAutenticacion.ultimoSidVisto}")
         am = QgsApplication.authManager()
         authcfg = FuncionesAutenticacion.OIDC_AUTHCFG_ID
         am.clearCachedConfig(authcfg)
         if authcfg in am.availableAuthMethodConfigs():
             am.removeAuthenticationConfig(authcfg)
         QgsNetworkAccessManager.instance().clearAccessCache()
+        FuncionesAutenticacion._eliminarTokenCachePersistido(authcfg)
 
         if oidcConfig and oidcConfig.get("logoutUrl"):
             QDesktopServices.openUrl(QUrl(oidcConfig["logoutUrl"]))
@@ -223,6 +315,9 @@ class FuncionesAutenticacion:
         FuncionesAutenticacion.logEstadoAuthcfg("antes de obtenerUsernameOidc")
         info = ServiciosRest.invocarRestGetBearer(userinfoUrl, FuncionesAutenticacion.OIDC_AUTHCFG_ID)
         FuncionesAutenticacion.logEstadoAuthcfg("despues de obtenerUsernameOidc")
+        logger.info(
+            f"[diag-sid] sid del token usado en este intento: "
+            f"{FuncionesAutenticacion.ultimoSidVisto}")
         if info is None:
             return None
         return info.get(usernameClaim)
