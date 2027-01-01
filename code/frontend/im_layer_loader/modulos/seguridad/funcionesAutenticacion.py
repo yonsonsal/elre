@@ -1,9 +1,10 @@
 import json
-from urllib.parse import urlencode
+import time
 
-from qgis.core import QgsApplication, QgsAuthMethodConfig
-from qgis.PyQt.QtCore import QUrl
+from qgis.core import QgsApplication, QgsAuthMethodConfig, QgsNetworkAccessManager
+from qgis.PyQt.QtCore import QUrl, Qt
 from qgis.PyQt.QtGui import QDesktopServices
+from qgis.PyQt.QtWidgets import QMessageBox, QApplication
 
 from ..servicios.serviciosRest import ServiciosRest
 from ..utilidades.logger import SafePluginLogger
@@ -66,6 +67,13 @@ class FuncionesAutenticacion:
         # "Volver a Autenticar"), un token viejo podria seguir cacheado en memoria bajo el mismo id
         # fijo. Llamarlo aca, siempre, no tiene costo si no hay nada cacheado.
         am.clearCachedConfig(authcfg)
+        # Defensivo (31/12/2026, ver cerrarSesionOidc punto 6): el cache de autenticacion de Qt
+        # (QNetworkAccessManager, no QgsAuthManager) puede quedar marcando un host como "requiere
+        # autenticacion" sin TTL, por CUALQUIER intento fallido anterior en esta misma sesion de
+        # QGIS (no solo los que pasan por nuestro cerrarSesionOidc) - confirmado en vivo que eso
+        # rompia TODO login nuevo de forma sostenida hasta limpiarlo a mano. Barato, sin costo si no
+        # hay nada cacheado.
+        QgsNetworkAccessManager.instance().clearAccessCache()
 
         cfg = QgsAuthMethodConfig()
         if yaExistia:
@@ -129,20 +137,64 @@ class FuncionesAutenticacion:
            (sin id_token_hint - QGIS no expone el id_token obtenido via configMap(), se confirmo
            vacio en vivo) - no hace falta ninguna credencial de admin para este paso, es el
            mecanismo estandar de OIDC (RP-Initiated Logout).
+
+        4. URL de logout PELADA, sin parametros (confirmado en vivo 2026-12-30 - ver
+           docs/plan-ux-identidad-login-qgis.md): mandar "client_id" + "post_logout_redirect_uri"
+           salta la pantalla de confirmacion propia de Keycloak y le dice "cerra la sesion que
+           tenga este navegador AHORA" sin esperar nada - si ese pedido (disparado por el
+           navegador, fuera de nuestro control) tarda en llegar al servidor mas de lo que tarda un
+           login nuevo en completarse, termina cerrando la sesion NUEVA en vez de la vieja
+           (confirmado: el token nuevo quedaba rechazado por Keycloak con "Token verification
+           failed" - la sesion ya no existia). La URL pelada, en cambio, devuelve la propia pagina
+           de confirmacion de Keycloak ("Logging out", boton "Logout" real, POST a
+           logout/logout-confirm) - el cierre de sesion ocurre reten en el momento exacto de ese
+           click, dandonos un punto de sincronizacion confiable sin inventar ninguna espera.
+
+        5. Espera corta adicional DESPUES de que el usuario confirma el OK (confirmado en vivo
+           2026-12-31): el click real en el boton "Logout" de Keycloak no alcanza solo - incluso
+           confirmando ese click, un login inmediatamente despues puede fallar (log real: reintento
+           a los pocos segundos fallo, esperar "un ratito" lo soluciono). Sin "id_token_hint" (QGIS
+           no lo expone) no hay forma de saber con certeza cuando termino de verdad el logout del
+           lado del servidor, asi que esto sigue siendo una mitigacion probabilistica, no una
+           garantia - reduce la ventana de la carrera, no la elimina.
+
+        6. QgsNetworkAccessManager.clearAccessCache() (confirmado en vivo 2026-12-31, log
+           plugineta_logs_092): capa de caché DISTINTA a todo lo anterior - no es de QGIS
+           (QgsAuthManager) ni del caché de capacidades WFS, es la propia de Qt
+           (QNetworkAccessManager, doc.qt.io/qt-6/qnetworkaccessmanager.html - "Flushes the
+           internal cache of authentication data and network connections"). A diferencia de las
+           otras dos, esta NO tiene TTL: si queda en estado "este host no autentica", ninguna
+           espera la cura - se confirmo en vivo un caso que fallaba sostenido (fallos instantaneos
+           de 0.03-0.07s, "Host requires authentication") durante mas de 2 minutos sin resolverse
+           solo, y que el boton manual de QGIS (Configuracion > Red > "Limpiar cache de
+           autenticacion de conexion") lo arreglaba al toque. Se automatiza aca para no depender de
+           que el usuario vaya a buscarlo a mano.
         """
         am = QgsApplication.authManager()
         authcfg = FuncionesAutenticacion.OIDC_AUTHCFG_ID
         am.clearCachedConfig(authcfg)
         if authcfg in am.availableAuthMethodConfigs():
             am.removeAuthenticationConfig(authcfg)
+        QgsNetworkAccessManager.instance().clearAccessCache()
 
         if oidcConfig and oidcConfig.get("logoutUrl"):
-            params = {
-                "client_id": oidcConfig["clientId"],
-                "post_logout_redirect_uri": "http://{}:{}/".format(
-                    oidcConfig["redirectHost"], oidcConfig["redirectPort"]),
-            }
-            QDesktopServices.openUrl(QUrl(oidcConfig["logoutUrl"] + "?" + urlencode(params)))
+            QDesktopServices.openUrl(QUrl(oidcConfig["logoutUrl"]))
+            QMessageBox.information(
+                None, "Cerrando sesión",
+                "Se abrió el navegador para cerrar la sesión de inicio de sesión único.\n\n"
+                "Hacé click en el botón 'Logout' de esa página y esperá a que confirme el cierre "
+                "de sesión. Recién entonces apretá OK acá para continuar.")
+            # Margen extra despues de la confirmacion del usuario - no es instantaneo del todo del
+            # lado del servidor ni con el click real confirmado (ver punto 5 de arriba).
+            QApplication.setOverrideCursor(Qt.WaitCursor)
+            try:
+                time.sleep(3.0)
+            finally:
+                QApplication.restoreOverrideCursor()
+            # Limpieza final del cache de Qt una vez confirmado el logout real - cubre el caso en
+            # que el propio intento fallido (mientras la sesion vieja todavia colgaba) haya dejado
+            # a Qt con el host marcado como "requiere autenticacion" (ver punto 6 de arriba).
+            QgsNetworkAccessManager.instance().clearAccessCache()
 
     @staticmethod
     def logEstadoAuthcfg(etiqueta):

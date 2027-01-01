@@ -27,7 +27,7 @@ import time
 from PyQt5.QtCore import Qt, QTimer
 from qgis.PyQt.QtCore import QSettings, QTranslator, QCoreApplication
 from qgis.PyQt.QtGui import QIcon
-from qgis.PyQt.QtWidgets import QAction, QLineEdit, QCheckBox, QListWidget, QToolButton
+from qgis.PyQt.QtWidgets import QAction, QLineEdit, QCheckBox, QListWidget, QToolButton, QTabWidget
 from qgis.PyQt import QtWidgets
 from qgis.core import QgsLogger, QgsMessageLog, Qgis, QgsProject, QgsExpression, QgsFeatureRequest
 from qgis.utils import iface
@@ -211,6 +211,10 @@ class IMLayerLoader:
 
         # will be set False in run()
         self.first_start = True
+        # Contexto de sesion entre aperturas del dialogo (ver run()/habilitaAutenticar) - arranca
+        # sin sesion hasta el primer login exitoso.
+        self._sesionActiva = False
+        self._workspacesCache = None
         Aplicaciones.agregarBusquedaUbicaciones()
         Aplicaciones.agregarExportarLogs()
 
@@ -250,6 +254,20 @@ class IMLayerLoader:
             # 3. Procesar para archivo de log (solo WFS/WMS)
             if tag in ["WFS", "WMS"] and level in [1, 2]:  # 1=WARNING, 2=ERROR
                 self.process_log_message(message, tag, level)
+            elif tag in ["Network", "OAuth2"]:
+                # Pista de la intermitencia de login/logout SSO (01/01/2027, ver
+                # docs/plan-ux-identidad-login-qgis.md): el motivo REAL de por que un intento de
+                # login/logout OIDC falla vive adentro de QGIS (C++) y nunca llegaba a
+                # plugineta.log - solo se veia en el panel "Mensajes" de QGIS, pestaña "Network"/
+                # "OAuth2". A diferencia de WFS/WMS, aca se captura TODO nivel (no solo warning/
+                # error): el tag "OAuth2" (QgsAuthOAuth2Method::AUTH_METHOD_KEY, confirmado en el
+                # source de QGIS 3.44) loguea en Info los pasos normales del flujo ("Linking
+                # succeeded", "Network reply finished", "Token refresh error: ...") - sin esos no
+                # hay forma de reconstruir la secuencia completa de un intento que falla vs uno que
+                # funciona. Nota: si QGIS corre en un idioma con traduccion real de estos strings
+                # (son tr() en C++), el tag podria no matchear "Network"/"OAuth2" literal - revisar
+                # el tag real en el panel "Mensajes" si esto deja de capturar algo.
+                self.process_network_auth_log_message(message, tag, level)
 
         finally:
             # 4. Reconectar el manejador al finalizar
@@ -292,6 +310,19 @@ class IMLayerLoader:
         else:  # ERROR (level == 2)
             logger.error(f"{tag}: {clean_msg}")
 
+    def process_network_auth_log_message(self, message, tag, level):
+        """Captura cruda de los tags "Network"/"OAuth2" del panel de Mensajes de QGIS - ver nota en
+        safe_log_message. Todo queda en nuestro propio plugineta.log con el prefijo [qgis-<tag>],
+        a INFO salvo que QGIS mismo lo marque Warning/Critical - la idea es no perder ningun paso
+        del flujo OAuth2 interno, no solo los que QGIS ya consideraba un error."""
+        clean_msg = self.sanitize_log_message(message)
+        if level == 1:  # WARNING
+            logger.warning(f"[qgis-{tag}] {clean_msg}")
+        elif level == 2:  # CRITICAL
+            logger.error(f"[qgis-{tag}] {clean_msg}")
+        else:  # Info (0) / Success (3) / NoLevel (4)
+            logger.info(f"[qgis-{tag}] {clean_msg}")
+
     def show_layer_error(self, message):
         """Muestra MessageBox para errores de capa."""
         typename = re.search(r"typename='([^']*)'", message)
@@ -321,12 +352,21 @@ class IMLayerLoader:
             listApp.addItem(wksp['name'].upper())
         self.dlg.findChild(QLineEdit, "lineEditUser").setEnabled(False)
         self.dlg.findChild(QLineEdit, "lineEditPass").setEnabled(False)
-        self.dlg.findChild(QToolButton, "authUser").setVisible(False)
-        self.dlg.findChild(QToolButton, "authUserOidc").setVisible(False)
+        self.dlg.findChild(QTabWidget, "tabAuth").setVisible(False)
+        sesionLabel = "Sesión SSO" if FuncionesAutenticacion.modoActivo == "oidc" else "Sesión LDAP"
+        self.dlg.findChild(QLabel, "lblUsuarioActivo").setText(
+            f"<span style='font-size:15pt;font-weight:700'>{self.userLogin}</span><br/>"
+            f"<span style='color:#6b6b6b;font-size:11pt'>{sesionLabel}</span>")
+        self.dlg.findChild(QLabel, "lblUsuarioActivo").setVisible(True)
         self.dlg.findChild(QToolButton, "authUserAgain").setVisible(True)
         if cantidadWorkspaces == 1:
             listApp.setCurrentRow(0)
             listApp.item(0).setSelected(True)
+        # Contexto de sesion: se guarda para que reabrir el dialogo (sin haber cerrado sesion)
+        # muestre al usuario ya logueado con sus workspaces, en vez de resetear a la pantalla de
+        # login de cero cada vez - ver el chequeo al principio de run().
+        self._sesionActiva = True
+        self._workspacesCache = workspaces
         return ""
 
     def traerWorkspaces(self):
@@ -372,8 +412,8 @@ class IMLayerLoader:
             FuncionesAutenticacion.modoActivo = "ldap"
             QtWidgets.QMessageBox.warning(
                 None, "Error de autenticación",
-                "No se pudo completar el inicio de sesión único (SSO). Probá \"Volver a "
-                "Autenticar\" o cerrá sesión en el navegador y reintentá.")
+                "No se pudo completar el inicio de sesión único (SSO). Cerrá sesión en el "
+                "navegador (si seguís logueado ahí) y reintentá.")
             return
 
         urlGeoserver = ConfigProperties.getPropery("Geoserver", "urlApi")
@@ -417,14 +457,18 @@ class IMLayerLoader:
         # reusaba el token anterior en vez de pedir login real. Esto fuerza login real siempre,
         # incluso si no se venia de una sesion SSO (la funcion no hace nada si no existe).
         FuncionesAutenticacion.cerrarSesionOidc(ConfigProperties.getOidcConfig())
+        self._sesionActiva = False
+        self._workspacesCache = None
         self.dlg.findChild(QLineEdit, "lineEditUser").setText("")
         self.dlg.findChild(QLineEdit, "lineEditPass").setText("")
         self.dlg.findChild(QListWidget, "listApp").clear()
         self.dlg.findChild(QToolButton, "authUserAgain").setVisible(False)
+        self.dlg.findChild(QLabel, "lblUsuarioActivo").setVisible(False)
         self.dlg.findChild(QLineEdit, "lineEditUser").setEnabled(True)
         self.dlg.findChild(QLineEdit, "lineEditPass").setEnabled(True)
-        self.dlg.findChild(QToolButton, "authUser").setVisible(True)
-        self.dlg.findChild(QToolButton, "authUserOidc").setVisible(True)
+        tabAuth = self.dlg.findChild(QTabWidget, "tabAuth")
+        tabAuth.setVisible(True)
+        tabAuth.setCurrentIndex(0)
         self.dlg.findChild(QLineEdit, "lineEditUser").setFocus()
         FuncionesAutenticacion.modoActivo = "ldap"
 
@@ -465,32 +509,49 @@ class IMLayerLoader:
         listApp = self.dlg.findChild(QListWidget, "listApp")
         listApp.clear()
 
-        l_userLogin = self.dlg.findChild(QLineEdit, "lineEditUser")
-        l_userLogin.setText("")
-        l_userLogin.setFocus()
-        l_passLogin = self.dlg.findChild(QLineEdit, "lineEditPass")
-        l_passLogin.setEchoMode(QLineEdit.Password)
-        l_passLogin.setText("")
-
-        # Las capas base dependen del workspace seleccionado - se resuelven recien cuando hay
-        # seleccion real en listApp (ver actualizarCapasBaseUI, conectado a itemSelectionChanged).
-        self.actualizarCapasBaseUI()
-
         cbox_recargaCapas = self.dlg.findChild(QCheckBox, "cbox_recargar")
         cbox_recargaCapas.setChecked(True)
 
-        self.dlg.findChild(QLineEdit, "lineEditUser").setEnabled(True)
-        self.dlg.findChild(QLineEdit, "lineEditPass").setEnabled(True)
-        self.dlg.findChild(QToolButton, "authUser").setVisible(True)
-        # El boton de SSO solo se muestra si el ambiente activo tiene [Oidc] configurado (ver
-        # ConfigProperties.getOidcConfig) - si no, el plugin se comporta exactamente como antes.
-        self.dlg.findChild(QToolButton, "authUserOidc").setVisible(ConfigProperties.getOidcConfig() is not None)
-        self.dlg.findChild(QToolButton, "authUserAgain").setVisible(False)
-        FuncionesAutenticacion.modoActivo = "ldap"
-        # Reset explicito: si un intento de SSO falla a mitad de dialogo, self.userLogin puede
-        # no existir todavia - sin este default, acceder a el mas abajo crashea con AttributeError.
-        self.userLogin = ""
-        self.passLogin = ""
+        # Siempre definidos, independientemente de la rama de abajo - el codigo de mas adelante
+        # (despues de exec_(), linea ~540) los usa incondicionalmente ("l_userLogin.text()"), asi
+        # que dejarlos sin asignar en la rama de sesion activa rompia con UnboundLocalError apenas
+        # el usuario cerraba sesion o fallaba un login SSO DENTRO de esa misma apertura del dialogo.
+        l_userLogin = self.dlg.findChild(QLineEdit, "lineEditUser")
+        l_passLogin = self.dlg.findChild(QLineEdit, "lineEditPass")
+
+        if getattr(self, "_sesionActiva", False):
+            # Ya habia una sesion valida de una apertura anterior del dialogo (el usuario cerro
+            # con OK/Cancel sin "Cerrar sesion") - mantenerla: repoblar los workspaces que ya
+            # teniamos en vez de resetear a la pantalla de login de cero cada vez que se reabre.
+            self._poblarWorkspacesYBloquearLogin(self._workspacesCache)
+        else:
+            l_userLogin.setText("")
+            l_userLogin.setFocus()
+            l_passLogin.setEchoMode(QLineEdit.Password)
+            l_passLogin.setText("")
+            self.dlg.findChild(QLineEdit, "lineEditUser").setEnabled(True)
+            self.dlg.findChild(QLineEdit, "lineEditPass").setEnabled(True)
+            tabAuth = self.dlg.findChild(QTabWidget, "tabAuth")
+            tabAuth.setVisible(True)
+            tabAuth.setCurrentIndex(0)
+            # La pestaña de SSO solo se muestra si el ambiente activo tiene [Oidc] configurado
+            # (ver ConfigProperties.getOidcConfig) - si no, el plugin se comporta exactamente
+            # como antes. setTabVisible existe desde Qt 5.15 - QGIS 3.44 LTR lo trae de sobra.
+            tabAuth.setTabVisible(1, ConfigProperties.getOidcConfig() is not None)
+            self.dlg.findChild(QToolButton, "authUserAgain").setVisible(False)
+            self.dlg.findChild(QLabel, "lblUsuarioActivo").setVisible(False)
+            FuncionesAutenticacion.modoActivo = "ldap"
+            # Reset explicito: si un intento de SSO falla a mitad de dialogo, self.userLogin
+            # puede no existir todavia - sin este default, acceder a el mas abajo crashea con
+            # AttributeError.
+            self.userLogin = ""
+            self.passLogin = ""
+
+        # Las capas base dependen del workspace seleccionado - se resuelven recien cuando hay
+        # seleccion real en listApp (ver actualizarCapasBaseUI, conectado a itemSelectionChanged).
+        # Tiene que ir DESPUES de repoblar listApp (rama de sesion activa), si no evalua la lista
+        # todavia vacia.
+        self.actualizarCapasBaseUI()
 
         # show the dialog
         self.dlg.show()

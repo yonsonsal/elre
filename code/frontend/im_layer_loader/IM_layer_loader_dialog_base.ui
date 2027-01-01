@@ -62,71 +62,139 @@
     <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Carga y Configuración de Capas&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
    </property>
   </widget>
-  <widget class="QLineEdit" name="lineEditUser">
+  <widget class="QTabWidget" name="tabAuth">
    <property name="geometry">
     <rect>
-     <x>20</x>
-     <y>90</y>
-     <width>181</width>
-     <height>25</height>
+     <x>15</x>
+     <y>65</y>
+     <width>195</width>
+     <height>163</height>
     </rect>
    </property>
-   <property name="focusPolicy">
-    <enum>Qt::StrongFocus</enum>
+   <property name="currentIndex">
+    <number>0</number>
    </property>
+   <widget class="QWidget" name="tabLdap">
+    <attribute name="title">
+     <string>LDAP</string>
+    </attribute>
+    <widget class="QLabel" name="Usuario">
+     <property name="geometry">
+      <rect>
+       <x>5</x>
+       <y>4</y>
+       <width>175</width>
+       <height>14</height>
+      </rect>
+     </property>
+     <property name="font">
+      <font>
+       <weight>75</weight>
+       <bold>true</bold>
+      </font>
+     </property>
+     <property name="text">
+      <string>Usuario</string>
+     </property>
+    </widget>
+    <widget class="QLineEdit" name="lineEditUser">
+     <property name="geometry">
+      <rect>
+       <x>5</x>
+       <y>19</y>
+       <width>175</width>
+       <height>22</height>
+      </rect>
+     </property>
+     <property name="focusPolicy">
+      <enum>Qt::StrongFocus</enum>
+     </property>
+    </widget>
+    <widget class="QLabel" name="Contrasena">
+     <property name="geometry">
+      <rect>
+       <x>5</x>
+       <y>47</y>
+       <width>175</width>
+       <height>14</height>
+      </rect>
+     </property>
+     <property name="font">
+      <font>
+       <weight>75</weight>
+       <bold>true</bold>
+      </font>
+     </property>
+     <property name="text">
+      <string>Contraseña</string>
+     </property>
+    </widget>
+    <widget class="QLineEdit" name="lineEditPass">
+     <property name="geometry">
+      <rect>
+       <x>5</x>
+       <y>62</y>
+       <width>175</width>
+       <height>22</height>
+      </rect>
+     </property>
+     <property name="inputMethodHints">
+      <set>Qt::ImhHiddenText</set>
+     </property>
+     <property name="inputMask">
+      <string/>
+     </property>
+    </widget>
+    <widget class="QToolButton" name="authUser">
+     <property name="geometry">
+      <rect>
+       <x>5</x>
+       <y>92</y>
+       <width>175</width>
+       <height>24</height>
+      </rect>
+     </property>
+     <property name="text">
+      <string>Autenticar Usuario</string>
+     </property>
+    </widget>
+   </widget>
+   <widget class="QWidget" name="tabSso">
+    <attribute name="title">
+     <string>SSO</string>
+    </attribute>
+    <widget class="QToolButton" name="authUserOidc">
+     <property name="geometry">
+      <rect>
+       <x>5</x>
+       <y>50</y>
+       <width>175</width>
+       <height>24</height>
+      </rect>
+     </property>
+     <property name="toolTip">
+      <string>Inicio de sesion unico (SSO) - solo disponible si el ambiente tiene SSO configurado</string>
+     </property>
+     <property name="text">
+      <string>Iniciar sesión SSO</string>
+     </property>
+    </widget>
+   </widget>
   </widget>
-  <widget class="QLabel" name="Usuario">
+  <widget class="QLabel" name="lblUsuarioActivo">
    <property name="geometry">
     <rect>
-     <x>20</x>
-     <y>70</y>
-     <width>151</width>
-     <height>17</height>
+     <x>15</x>
+     <y>65</y>
+     <width>195</width>
+     <height>60</height>
     </rect>
-   </property>
-   <property name="font">
-    <font>
-     <weight>75</weight>
-     <bold>true</bold>
-    </font>
    </property>
    <property name="text">
-    <string>Usuario</string>
-   </property>
-  </widget>
-  <widget class="QLineEdit" name="lineEditPass">
-   <property name="geometry">
-    <rect>
-     <x>20</x>
-     <y>140</y>
-     <width>181</width>
-     <height>25</height>
-    </rect>
-   </property>
-   <property name="inputMethodHints">
-    <set>Qt::ImhHiddenText</set>
-   </property>
-   <property name="inputMask">
     <string/>
    </property>
-  </widget>
-  <widget class="QLabel" name="Contrasena">
-   <property name="geometry">
-    <rect>
-     <x>20</x>
-     <y>120</y>
-     <width>151</width>
-     <height>17</height>
-    </rect>
-   </property>
-   <property name="font">
-    <font>
-     <weight>75</weight>
-     <bold>true</bold>
-    </font>
-   </property>
-   <property name="text">
-    <string>Contraseña</string>
+   <property name="wordWrap">
+    <bool>true</bool>
    </property>
   </widget>
   <widget class="QCheckBox" name="cbox_OSM">
@@ -298,35 +366,6 @@
     <bool>true</bool>
    </property>
   </widget>
-  <widget class="QToolButton" name="authUser">
-   <property name="geometry">
-    <rect>
-     <x>40</x>
-     <y>180</y>
-     <width>141</width>
-     <height>24</height>
-    </rect>
-   </property>
-   <property name="text">
-    <string>Autenticar Usuario</string>
-   </property>
-  </widget>
-  <widget class="QToolButton" name="authUserOidc">
-   <property name="geometry">
-    <rect>
-     <x>40</x>
-     <y>205</y>
-     <width>141</width>
-     <height>23</height>
-    </rect>
-   </property>
-   <property name="toolTip">
-    <string>Inicio de sesion unico (SSO) - solo disponible si el ambiente tiene SSO configurado</string>
-   </property>
-   <property name="text">
-    <string>Iniciar sesión SSO</string>
-   </property>
-  </widget>
   <widget class="QLabel" name="CapasBase_3">
    <property name="geometry">
     <rect>
@@ -410,21 +449,22 @@
   <widget class="QToolButton" name="authUserAgain">
    <property name="geometry">
     <rect>
-     <x>40</x>
-     <y>180</y>
-     <width>141</width>
+     <x>15</x>
+     <y>155</y>
+     <width>195</width>
      <height>24</height>
     </rect>
    </property>
+   <property name="styleSheet">
+    <string>QToolButton { color: #c0392b; font-weight: bold; border: 1px solid #c0392b; border-radius: 4px; }</string>
+   </property>
    <property name="text">
-    <string>Volver a Autenticar</string>
+    <string>Cerrar sesión</string>
    </property>
   </widget>
   <zorder>button_box</zorder>
-  <zorder>lineEditUser</zorder>
-  <zorder>Usuario</zorder>
-  <zorder>lineEditPass</zorder>
-  <zorder>Contrasena</zorder>
+  <zorder>tabAuth</zorder>
+  <zorder>lblUsuarioActivo</zorder>
   <zorder>cbox_OSM</zorder>
   <zorder>cbox_IDE</zorder>
   <zorder>cbox_IM</zorder>
@@ -434,8 +474,6 @@
   <zorder>cbox_recargar</zorder>
   <zorder>CapasBase_2</zorder>
   <zorder>listApp</zorder>
-  <zorder>authUser</zorder>
-  <zorder>authUserOidc</zorder>
   <zorder>CapasBase_3</zorder>
   <zorder>Separador_2</zorder>
   <zorder>Ambiente</zorder>
@@ -444,6 +482,7 @@
   <zorder>authUserAgain</zorder>
  </widget>
  <tabstops>
+  <tabstop>tabAuth</tabstop>
   <tabstop>lineEditUser</tabstop>
   <tabstop>lineEditPass</tabstop>
   <tabstop>authUser</tabstop>
